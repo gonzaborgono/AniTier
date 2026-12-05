@@ -1,0 +1,25 @@
+body {
+  margin: 0;
+  color: #241e32;
+  background: #f6f5fa;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 48rem;
+  margin: auto;
+  padding: 1rem;
+}
+
+.card {
+  margin: 0.6rem 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid #a799bd;
+  border-radius: 0.65rem;
+  background: white;
+}
+
+.card h3,
+.card p {
+  margin: 0.25rem 0;
+}
