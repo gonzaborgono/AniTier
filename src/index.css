@@ -1,7 +1,8 @@
 body {
   margin: 0;
-  color: #241e32;
-  background: #f6f5fa;
+  color-scheme: dark;
+  color: #eeebf5;
+  background: #15121d;
   font-family: system-ui, sans-serif;
 }
 
@@ -14,12 +15,30 @@ main {
 .card {
   margin: 0.6rem 0;
   padding: 0.8rem 1rem;
-  border: 1px solid #a799bd;
+  border: 1px solid #79668f;
   border-radius: 0.65rem;
-  background: white;
+  background: #221c2e;
 }
 
 .card h3,
 .card p {
   margin: 0.25rem 0;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+
+.search-result img {
+  width: 3rem;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+}
+
+.search-result h3,
+.search-result p {
+  margin: 0;
 }

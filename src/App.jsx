@@ -1,19 +1,6 @@
 import { useState } from 'react';
-
-const catalogue = [
-  { id: 101, title: 'Cowboy Bebop', year: 1998 },
-  { id: 102, title: 'Monster', year: 2004 },
-  { id: 103, title: 'Mob Psycho 100', year: 2016 },
-];
-
-function AnimeCard({ anime }) {
-  return (
-    <article className="card">
-      <h3>{anime.title}</h3>
-      <p>Year: {anime.year}</p>
-    </article>
-  );
-}
+import AnimeCard from './components/AnimeCard';
+import SearchPanel from './components/SearchPanel';
 
 export default function App() {
   const [myList, setMyList] = useState([]);
@@ -36,20 +23,8 @@ export default function App() {
   return (
     <main>
       <h1>{title}</h1>
-      <p>My Anime Catalogue</p>
-      <section>
-        <h2>Catalogue</h2>
-        <ul>
-          {catalogue.map((elem) => (
-            <li key={elem.id}>
-              <AnimeCard anime={elem} />
-              <button type="button" onClick={() => handleAdd(elem)}>
-                Add
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <p>My Anime Catalog</p>
+      <SearchPanel onAdd={handleAdd} />
       <section>
         <h2>My list</h2>
         {myList.length === 0 ? (
