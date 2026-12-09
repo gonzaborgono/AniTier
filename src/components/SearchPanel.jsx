@@ -33,6 +33,7 @@ export default function SearchPanel({ onAdd }) {
       <h2>Search Panel</h2>
       <form onSubmit={handleSubmit}>
         <input
+          name="Title"
           aria-label="Title"
           placeholder="Search by title..."
           type="text"
@@ -40,6 +41,7 @@ export default function SearchPanel({ onAdd }) {
           onChange={(event) => setQuery(event.target.value)}
         />
         <select
+          name="mediaType"
           aria-label="Media type"
           value={mediaType}
           onChange={(event) => setMediaType(event.target.value)}

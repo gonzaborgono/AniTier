@@ -26,6 +26,7 @@ export async function searchAniList(title, type) {
 
   return payload.data.Page.media.map((item) => ({
     id: item.id,
+    category: type.toLowerCase(),
     title: item.title.romaji,
     year: item.startDate?.year ?? null,
     image: item.coverImage?.medium ?? null,
