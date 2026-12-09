@@ -2,19 +2,24 @@ import { useState } from 'react';
 import AnimeCard from './components/AnimeCard';
 import SearchPanel from './components/SearchPanel';
 import EntryEditor from './components/EntryEditor';
+import EntryDetails from './components/EntryDetails';
 
 const currentYear = new Date().getFullYear();
+
+const defaultFilters = {
+  title: '',
+  status: 'all',
+  category: 'all',
+  yearRange: { min: null, max: null },
+  sortOrder: 'newest_added',
+};
 
 export default function App() {
   const title = 'AniTier';
   const [myList, setMyList] = useState([]);
-  const [filters, setFilters] = useState({
-    title: '',
-    status: 'all',
-    category: 'all',
-    yearRange: { min: null, max: null },
-  });
+  const [filters, setFilters] = useState(defaultFilters);
   const [editingId, setEditingId] = useState(null);
+  const [detailsId, setDetailsId] = useState(null);
 
   function handleAdd(anime) {
     setMyList((previousList) => {
@@ -48,6 +53,7 @@ export default function App() {
   }
 
   const editingEntry = myList.find((item) => item.id === editingId);
+  const detailsEntry = myList.find((item) => item.id === detailsId);
 
   const oldestYear = Math.min(
     currentYear,
@@ -76,6 +82,29 @@ export default function App() {
           item.year >= selectedMinYear &&
           item.year <= selectedMaxYear)),
   );
+
+  const sortedEntries = [...visibleEntries];
+
+  if (filters.sortOrder === 'newest_added') {
+    sortedEntries.reverse();
+  } else if (filters.sortOrder === 'title-az') {
+    sortedEntries.sort((a, b) => a.title.localeCompare(b.title));
+  } else if (filters.sortOrder === 'title-za') {
+    sortedEntries.sort((a, b) => b.title.localeCompare(a.title));
+  } else if (filters.sortOrder === 'rating-desc') {
+    sortedEntries.sort((a, b) => (b.myRating ?? 0) - (a.myRating ?? 0));
+  } else if (filters.sortOrder === 'rating-asc') {
+    sortedEntries.sort((a, b) => (a.myRating ?? 11) - (b.myRating ?? 11));
+  } else if (filters.sortOrder === 'newest_year') {
+    sortedEntries.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  } else if (filters.sortOrder === 'oldest_year') {
+    sortedEntries.sort((a, b) => {
+      if (a.year === null && b.year === null) return 0;
+      if (a.year === null) return 1;
+      if (b.year === null) return -1;
+      return a.year - b.year;
+    });
+  }
 
   return (
     <main>
@@ -167,6 +196,29 @@ export default function App() {
             }));
           }}
         />
+        <select
+          name="SortOrder"
+          aria-label="SortOrder"
+          value={filters.sortOrder}
+          onChange={(event) => {
+            setFilters((previous) => ({
+              ...previous,
+              sortOrder: event.target.value,
+            }));
+          }}
+        >
+          <option value="newest_added">Date added (newest first)</option>
+          <option value="oldest_added">Date added (oldest first)</option>
+          <option value="title-az">A-Z</option>
+          <option value="title-za">Z-A</option>
+          <option value="rating-desc">Rating (descending)</option>
+          <option value="rating-asc">Rating (ascending)</option>
+          <option value="newest_year">Release year (newest first)</option>
+          <option value="oldest_year">Release year (oldest first)</option>
+        </select>
+        <button type="button" onClick={() => setFilters(defaultFilters)}>
+          Reset filters
+        </button>
         <p>
           {selectedMinYear} – {selectedMaxYear}
         </p>
@@ -176,16 +228,25 @@ export default function App() {
           <p>No results for the applied filters</p>
         ) : (
           <ul>
-            {visibleEntries.map((elem) => (
+            {sortedEntries.map((elem) => (
               <li key={elem.id}>
                 <AnimeCard
                   anime={elem}
                   onEdit={setEditingId}
                   onRemove={handleRemove}
+                  onDetails={setDetailsId}
                 />
               </li>
             ))}
           </ul>
+        )}
+        {detailsEntry && (
+          <EntryDetails
+            entry={detailsEntry}
+            onEdit={() => setEditingId(detailsId)}
+            onRemove={() => handleRemove(detailsId)}
+            onCancel={() => setDetailsId(null)}
+          />
         )}
         {editingEntry && (
           <EntryEditor

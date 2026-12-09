@@ -1,4 +1,4 @@
-export default function AnimeCard({ anime, onEdit, onRemove }) {
+export default function AnimeCard({ anime, onEdit, onRemove, onDetails }) {
   return (
     <article className="card">
       <img src={anime.image} />
@@ -12,6 +12,9 @@ export default function AnimeCard({ anime, onEdit, onRemove }) {
       </button>
       <button type="button" onClick={() => onRemove(anime.id)}>
         Remove
+      </button>
+      <button type="button" onClick={() => onDetails(anime.id)}>
+        Details
       </button>
     </article>
   );
