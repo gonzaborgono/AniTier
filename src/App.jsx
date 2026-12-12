@@ -1,12 +1,12 @@
-import { useState } from 'react';
-import { useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import AnimeCard from './components/AnimeCard';
 import SearchPanel from './components/SearchPanel';
 import EntryEditor from './components/EntryEditor';
 import EntryDetails from './components/EntryDetails';
-import { readMyList, writeMyList } from './storage/myList';
+import { readMyList, writeMyList, parseList } from './storage/myList';
 import WatchListControls from './components/WatchlistControls';
 import sortWatchlist from './lib/sortWatchlist';
+import Ranking from './components/Ranking';
 
 const currentYear = new Date().getFullYear();
 
@@ -26,6 +26,7 @@ export default function App() {
   const [editingId, setEditingId] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [saveError, setSaveError] = useState('');
+  const importInputRef = useRef(null);
   useEffect(() => {
     if (initial.error || myList === initial.entries) return;
 
@@ -69,6 +70,52 @@ export default function App() {
     setEditingId(null);
   }
 
+  function handleExport() {
+    const json = JSON.stringify(myList, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'anitier-list.json';
+    link.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  async function handleImport(event) {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    if (!file) return;
+
+    input.value = '';
+
+    try {
+      const raw = await file.text();
+      const entries = parseList(raw);
+
+      const confirmed = window.confirm(
+        `Replace your current watchlist with ${entries.length} entries?`,
+      );
+
+      if (!confirmed) return;
+
+      setMyList(entries);
+      setEditingId(null);
+      setDetailsId(null);
+    } catch (error) {
+      window.alert(`Could not import the watchlist. ${error.message}`);
+    }
+  }
+
+  function handleClearList() {
+    if (window.confirm('Want to clear your entire watchlist?')) {
+      setMyList([]);
+      setEditingId(null);
+      setDetailsId(null);
+    }
+  }
+
   const editingEntry = myList.find((item) => item.id === editingId);
   const detailsEntry = myList.find((item) => item.id === detailsId);
 
@@ -107,6 +154,22 @@ export default function App() {
       <SearchPanel onAdd={handleAdd} />
       <section>
         <h2>My list</h2>
+        <button type="button" onClick={handleExport}>
+          Export
+        </button>
+        <button type="button" onClick={() => importInputRef.current?.click()}>
+          Import
+        </button>
+        <input
+          ref={importInputRef}
+          hidden
+          type="file"
+          accept=".json,application/json"
+          onChange={handleImport}
+        />
+        <button type="button" onClick={handleClearList}>
+          Clear list
+        </button>
         <WatchListControls
           filters={filters}
           setFilters={setFilters}
@@ -150,6 +213,7 @@ export default function App() {
           />
         )}
       </section>
+      <Ranking entries={myList} />
     </main>
   );
 }
