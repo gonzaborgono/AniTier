@@ -3,14 +3,21 @@ import EntryFilters from './EntryFilters';
 import { useState } from 'react';
 import TierList from './TierList';
 
-export default function Ranking({ entries }) {
-  const [rankingFilters, setRankingFilters] = useState({
-    category: 'all',
-    status: 'all',
-  });
-  const [view, setView] = useState('list');
+export default function Ranking({
+  entries,
+  onReorderTens,
+  rankingFilters,
+  setRankingFilters,
+  view,
+  setView,
+}) {
+  const [showTenOrder, setShowTenOrder] = useState(false);
 
   const rankedEntries = rankEntries(entries);
+
+  const ranked10Entries = rankedEntries.filter(
+    (entry) => entry.myRating === 10,
+  );
 
   const visibleEntries = rankedEntries.filter(
     (entry) =>
@@ -19,6 +26,18 @@ export default function Ranking({ entries }) {
       (rankingFilters.category === 'all' ||
         entry.category === rankingFilters.category),
   );
+
+  function moveTen(index, direction) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= ranked10Entries.length) return;
+
+    const ids = ranked10Entries.map((entry) => entry.id);
+    const movedId = ids[index];
+    ids[index] = ids[nextIndex];
+    ids[nextIndex] = movedId;
+
+    onReorderTens(ids);
+  }
 
   return (
     <section>
@@ -36,7 +55,35 @@ export default function Ranking({ entries }) {
       <button type="button" onClick={() => setView('tier-list')}>
         Tier List
       </button>
-
+      {ranked10Entries.length >= 2 && (
+        <button type="button" onClick={() => setShowTenOrder((open) => !open)}>
+          Order my 10s
+        </button>
+      )}
+      {showTenOrder && ranked10Entries.length >= 2 && (
+        <ol>
+          {ranked10Entries.map((entry, index) => (
+            <li key={entry.id}>
+              <img src={entry.image} alt="" />
+              <span>{entry.title}</span>
+              <button
+                type="button"
+                disabled={index === 0}
+                onClick={() => moveTen(index, -1)}
+              >
+                Up
+              </button>
+              <button
+                type="button"
+                disabled={index === ranked10Entries.length - 1}
+                onClick={() => moveTen(index, 1)}
+              >
+                Down
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
       {rankedEntries.length === 0 ? (
         <p>No rated titles yet.</p>
       ) : visibleEntries.length === 0 ? (

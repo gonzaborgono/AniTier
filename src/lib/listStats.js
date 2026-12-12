@@ -17,9 +17,21 @@ export function rankEntries(entries) {
   );
 
   return ratedEntries.sort((a, b) => {
-    let diff = b.myRating - a.myRating;
-    if (diff === 0) diff = a.title.localeCompare(b.title);
-    return diff;
+    const diff = b.myRating - a.myRating;
+    if (diff !== 0) return diff;
+
+    if (a.myRating === 10) {
+      const aOrder = Number.isInteger(a.tiebreakerOrder)
+        ? a.tiebreakerOrder
+        : Infinity;
+      const bOrder = Number.isInteger(b.tiebreakerOrder)
+        ? b.tiebreakerOrder
+        : Infinity;
+
+      if (aOrder !== bOrder) return aOrder - bOrder;
+    }
+
+    return a.title.localeCompare(b.title);
   });
 }
 

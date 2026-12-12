@@ -7,6 +7,7 @@ import { readMyList, writeMyList, parseList } from './storage/myList';
 import WatchListControls from './components/WatchlistControls';
 import sortWatchlist from './lib/sortWatchlist';
 import Ranking from './components/Ranking';
+import Home from './components/Home';
 
 const currentYear = new Date().getFullYear();
 
@@ -18,11 +19,23 @@ const defaultFilters = {
   sortOrder: 'newest_added',
 };
 
+function readViewFromHash() {
+  const view = window.location.hash.slice(1);
+
+  return ['home', 'list', 'ranking'].includes(view) ? view : 'list';
+}
+
 export default function App() {
   const title = 'AniTier';
   const [initial] = useState(readMyList);
   const [myList, setMyList] = useState(initial.entries);
   const [filters, setFilters] = useState(defaultFilters);
+  const [rankingFilters, setRankingFilters] = useState({
+    category: 'all',
+    status: 'all',
+  });
+  const [rankingView, setRankingView] = useState('list');
+  const [activeView, setActiveView] = useState(readViewFromHash);
   const [editingId, setEditingId] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [saveError, setSaveError] = useState('');
@@ -38,6 +51,14 @@ export default function App() {
       queueMicrotask(() => setSaveError('Could not save your latest changes.'));
     }
   }, [myList, initial]);
+  useEffect(() => {
+    function handleHashChange() {
+      setActiveView(readViewFromHash());
+    }
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   function handleAdd(anime) {
     setMyList((previousList) => {
@@ -62,12 +83,30 @@ export default function App() {
     setMyList((previousList) =>
       previousList.map((item) => {
         if (id === item.id) {
-          return { ...item, myRating: rating, myStatus: status };
+          const updated = { ...item, myRating: rating, myStatus: status };
+
+          if (rating !== 10) delete updated.tiebreakerOrder;
+
+          return updated;
         }
         return item;
       }),
     );
     setEditingId(null);
+  }
+
+  function handleReorderTens(orderedIds) {
+    const positions = new Map(orderedIds.map((id, index) => [id, index + 1]));
+
+    setMyList((previousList) =>
+      previousList.map((item) => {
+        const position = positions.get(item.id);
+
+        if (item.myRating !== 10 || position === undefined) return item;
+
+        return { ...item, tiebreakerOrder: position };
+      }),
+    );
   }
 
   function handleExport() {
@@ -151,69 +190,96 @@ export default function App() {
     <main>
       <h1>{title}</h1>
       <p>My Anime Catalog</p>
-      <SearchPanel onAdd={handleAdd} />
-      <section>
-        <h2>My list</h2>
-        <button type="button" onClick={handleExport}>
-          Export
-        </button>
-        <button type="button" onClick={() => importInputRef.current?.click()}>
-          Import
-        </button>
-        <input
-          ref={importInputRef}
-          hidden
-          type="file"
-          accept=".json,application/json"
-          onChange={handleImport}
+      <nav aria-label="My Library">
+        <a href="#home">Home</a>
+        <a href="#list">My List</a>
+        <a href="#ranking">Ranking</a>
+      </nav>
+      {activeView === 'list' && (
+        <>
+          <SearchPanel onAdd={handleAdd} />
+          <section>
+            <h2>My list</h2>
+            <button type="button" onClick={handleExport}>
+              Export
+            </button>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+            >
+              Import
+            </button>
+            <input
+              ref={importInputRef}
+              hidden
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImport}
+            />
+            <button type="button" onClick={handleClearList}>
+              Clear list
+            </button>
+            <WatchListControls
+              filters={filters}
+              setFilters={setFilters}
+              years={{
+                oldestYear,
+                currentYear,
+                selectedMinYear,
+                selectedMaxYear,
+              }}
+              onReset={() => setFilters(defaultFilters)}
+            />
+            {myList.length === 0 ? (
+              <p>Your list is empty</p>
+            ) : visibleEntries.length === 0 ? (
+              <p>No results for the applied filters</p>
+            ) : (
+              <ul>
+                {sortedEntries.map((elem) => (
+                  <li key={elem.id}>
+                    <AnimeCard
+                      anime={elem}
+                      onEdit={setEditingId}
+                      onRemove={handleRemove}
+                      onDetails={setDetailsId}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {initial.error && <p role="alert">{initial.error}</p>}
+            {saveError && <p role="alert">{saveError}</p>}
+            {detailsEntry && (
+              <EntryDetails
+                entry={detailsEntry}
+                onEdit={() => setEditingId(detailsId)}
+                onRemove={() => handleRemove(detailsId)}
+                onCancel={() => setDetailsId(null)}
+              />
+            )}
+            {editingEntry && (
+              <EntryEditor
+                key={editingId}
+                entry={editingEntry}
+                onCancel={() => setEditingId(null)}
+                onSave={handleSave}
+              />
+            )}
+          </section>
+        </>
+      )}
+      {activeView === 'ranking' && (
+        <Ranking
+          entries={myList}
+          onReorderTens={handleReorderTens}
+          rankingFilters={rankingFilters}
+          setRankingFilters={setRankingFilters}
+          view={rankingView}
+          setView={setRankingView}
         />
-        <button type="button" onClick={handleClearList}>
-          Clear list
-        </button>
-        <WatchListControls
-          filters={filters}
-          setFilters={setFilters}
-          years={{ oldestYear, currentYear, selectedMinYear, selectedMaxYear }}
-          onReset={() => setFilters(defaultFilters)}
-        />
-        {myList.length === 0 ? (
-          <p>Your list is empty</p>
-        ) : visibleEntries.length === 0 ? (
-          <p>No results for the applied filters</p>
-        ) : (
-          <ul>
-            {sortedEntries.map((elem) => (
-              <li key={elem.id}>
-                <AnimeCard
-                  anime={elem}
-                  onEdit={setEditingId}
-                  onRemove={handleRemove}
-                  onDetails={setDetailsId}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {initial.error && <p role="alert">{initial.error}</p>}
-        {saveError && <p role="alert">{saveError}</p>}
-        {detailsEntry && (
-          <EntryDetails
-            entry={detailsEntry}
-            onEdit={() => setEditingId(detailsId)}
-            onRemove={() => handleRemove(detailsId)}
-            onCancel={() => setDetailsId(null)}
-          />
-        )}
-        {editingEntry && (
-          <EntryEditor
-            key={editingId}
-            entry={editingEntry}
-            onCancel={() => setEditingId(null)}
-            onSave={handleSave}
-          />
-        )}
-      </section>
-      <Ranking entries={myList} />
+      )}
+      {activeView === 'home' && <Home entries={myList} />}
     </main>
   );
 }
