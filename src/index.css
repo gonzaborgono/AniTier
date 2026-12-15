@@ -107,3 +107,17 @@ main {
   background-color: #bfa5ff;
   color: #15121d;
 }
+
+.details-dialog:has(.dialog-close-button) {
+  padding-top: 3rem;
+}
+
+.dialog-close-button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: 1.5rem;
+  cursor: pointer;
+}

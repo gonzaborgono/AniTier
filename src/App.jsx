@@ -8,6 +8,7 @@ import WatchListControls from './components/WatchlistControls';
 import sortWatchlist from './lib/sortWatchlist';
 import Ranking from './components/Ranking';
 import Home from './components/Home';
+import DialogCloseButton from './components/DialogCloseButton';
 
 const currentYear = new Date().getFullYear();
 
@@ -370,12 +371,9 @@ export default function App() {
           mediaType={searchMediaType}
           setMediaType={setSearchMediaType}
         />
-        <button
-          type="button"
-          onClick={() => addSearchDialogRef.current?.close()}
-        >
-          Close
-        </button>
+        <DialogCloseButton
+          onClose={() => addSearchDialogRef.current?.close()}
+        />
       </dialog>
       <dialog
         ref={detailsDialogRef}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DialogCloseButton from './DialogCloseButton';
 
 export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
   const [rating, setRating] = useState(entry.myRating ?? '');
@@ -45,10 +46,8 @@ export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
         <option value="in_progress">In progress</option>
         <option value="finished">Finished</option>
       </select>
-      <button type="button" onClick={onCancel}>
-        Cancel
-      </button>
       <button type="submit">{isAdding ? 'Add' : 'Save'}</button>
+      <DialogCloseButton onClose={onCancel} />
     </form>
   );
 }

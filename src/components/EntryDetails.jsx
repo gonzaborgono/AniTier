@@ -1,3 +1,5 @@
+import DialogCloseButton from './DialogCloseButton';
+
 export default function EntryDetails({ entry, onEdit, onRemove, onCancel }) {
   return (
     <section>
@@ -14,9 +16,7 @@ export default function EntryDetails({ entry, onEdit, onRemove, onCancel }) {
       <button type="button" onClick={onRemove}>
         Remove
       </button>
-      <button type="button" onClick={onCancel}>
-        Close
-      </button>
+      <DialogCloseButton onClose={onCancel} />
     </section>
   );
 }

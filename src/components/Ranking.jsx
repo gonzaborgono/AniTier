@@ -2,6 +2,7 @@ import { rankEntries } from '../lib/listStats';
 import EntryFilters from './EntryFilters';
 import { useRef } from 'react';
 import TierList from './TierList';
+import DialogCloseButton from './DialogCloseButton';
 
 export default function Ranking({
   entries,
@@ -79,6 +80,7 @@ export default function Ranking({
         ref={tenOrderDialogRef}
         className="details-dialog"
         aria-labelledby="ten-order-title"
+        closedby="any"
       >
         <h3 id="ten-order-title">Order my 10s</h3>
         <ol>
@@ -105,12 +107,7 @@ export default function Ranking({
             </li>
           ))}
         </ol>
-        <button
-          type="button"
-          onClick={() => tenOrderDialogRef.current?.close()}
-        >
-          Done
-        </button>
+        <DialogCloseButton onClose={() => tenOrderDialogRef.current?.close()} />
       </dialog>
 
       {rankedEntries.length === 0 ? (
