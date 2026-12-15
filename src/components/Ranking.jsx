@@ -50,10 +50,20 @@ export default function Ranking({
           setRankingFilters((previous) => ({ ...previous, ...changes }));
         }}
       />
-      <button type="button" onClick={() => setView('list')}>
+      <button
+        type="button"
+        onClick={() => setView('list')}
+        className="ranking-view-button"
+        aria-pressed={view === 'list'}
+      >
         List
       </button>
-      <button type="button" onClick={() => setView('tier-list')}>
+      <button
+        type="button"
+        onClick={() => setView('tier-list')}
+        className="ranking-view-button"
+        aria-pressed={view === 'tier-list'}
+      >
         Tier List
       </button>
       {ranked10Entries.length >= 2 && (
@@ -80,6 +90,7 @@ export default function Ranking({
                 type="button"
                 disabled={index === 0}
                 onClick={() => moveTen(index, -1)}
+                aria-label={`Move ${entry.title} up`}
               >
                 Up
               </button>
@@ -87,6 +98,7 @@ export default function Ranking({
                 type="button"
                 disabled={index === ranked10Entries.length - 1}
                 onClick={() => moveTen(index, 1)}
+                aria-label={`Move ${entry.title} down`}
               >
                 Down
               </button>

@@ -22,10 +22,10 @@ export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <img src={entry.image} />
-      <p>
+      {entry.image && <img src={entry.image} alt="" />}
+      <h3 id="entry-editor-title">
         {isAdding ? 'Adding' : 'Editing'} {entry.title}
-      </p>
+      </h3>
       <input
         name="Rating"
         aria-label="Rating"

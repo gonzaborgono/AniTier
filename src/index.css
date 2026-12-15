@@ -31,6 +31,9 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
 }
 
 .search-result img {
@@ -39,9 +42,9 @@ main {
   object-fit: cover;
 }
 
-.search-result h3,
-.search-result p {
-  margin: 0;
+.search-result-text {
+  display: flex;
+  flex-direction: column;
 }
 
 .details-dialog {
@@ -97,4 +100,10 @@ main {
 .card-action {
   position: relative;
   z-index: 1;
+}
+
+.entry-filter-group button[aria-pressed='true'],
+.ranking-view-button[aria-pressed='true'] {
+  background-color: #bfa5ff;
+  color: #15121d;
 }

@@ -22,6 +22,18 @@ export function parseList(raw) {
 
   return entries.map((entry) => ({
     ...entry,
+    category:
+      entry.category === 'anime' || entry.category === 'manga'
+        ? entry.category
+        : null,
+    myStatus: entry.myStatus === 'finished' ? 'finished' : 'in_progress',
+    myRating:
+      Number.isFinite(entry.myRating) &&
+      entry.myRating >= 1 &&
+      entry.myRating <= 10
+        ? entry.myRating
+        : null,
+    image: typeof entry.image === 'string' ? entry.image.trim() || null : null,
     year: Number.isInteger(entry.year) ? entry.year : null,
     synopsis:
       typeof entry.synopsis === 'string' ? entry.synopsis.trim() || null : null,

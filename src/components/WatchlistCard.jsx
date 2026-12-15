@@ -1,7 +1,7 @@
 export default function WatchlistCard({ entry, onEdit, onRemove, onDetails }) {
   return (
     <article className="card">
-      <img src={entry.image} />
+      {entry.image && <img src={entry.image} alt="" />}
       <h3>
         <button
           type="button"

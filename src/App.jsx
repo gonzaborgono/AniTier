@@ -81,10 +81,27 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (!confirmation) return;
+
+    confirmDialogRef.current?.showModal();
+  }, [confirmation]);
+
+  useEffect(() => {
+    if (detailsId === null) return;
+
+    detailsDialogRef.current?.showModal();
+  }, [detailsId]);
+
+  useEffect(() => {
+    if (editingId === null && addingEntry === null) return;
+
+    editDialogRef.current?.showModal();
+  }, [editingId, addingEntry]);
+
   function handleAdd(anime) {
     if (myList.some((entry) => entry.id === anime.id)) {
-      setToast({ message: `"${anime.title}" is already in your list.` });
-      return;
+      return `"${anime.title}" is already in your list.`;
     }
 
     const entry = {
@@ -94,7 +111,6 @@ export default function App() {
     };
 
     setAddingEntry(entry);
-    editDialogRef.current?.showModal();
   }
 
   function handleConfirmAdd(id, rating, status) {
@@ -112,7 +128,6 @@ export default function App() {
   function handleEdit(id) {
     setEditingId(id);
     detailsDialogRef.current?.close();
-    editDialogRef.current?.showModal();
   }
 
   function handleSave(id, rating, status) {
@@ -134,16 +149,6 @@ export default function App() {
     editDialogRef.current?.close();
   }
 
-  function openDetailsDialog(id) {
-    setDetailsId(id);
-    detailsDialogRef.current?.showModal();
-  }
-
-  function openConfirmation(options) {
-    setConfirmation(options);
-    confirmDialogRef.current?.showModal();
-  }
-
   function handleConfirmAction() {
     if (!confirmation) return;
 
@@ -155,7 +160,7 @@ export default function App() {
     const entry = myList.find((entry) => entry.id === id);
     if (!entry) return;
 
-    openConfirmation({
+    setConfirmation({
       title: 'Remove from your list?',
       message: entry.title,
       confirmLabel: 'Remove',
@@ -209,7 +214,7 @@ export default function App() {
       const raw = await file.text();
       const entries = parseList(raw);
 
-      openConfirmation({
+      setConfirmation({
         title: 'Replace your watchlist?',
         message: `Your current list will be replaced with ${entries.length} entries.`,
         confirmLabel: 'Import',
@@ -225,7 +230,7 @@ export default function App() {
   }
 
   function handleClearList() {
-    openConfirmation({
+    setConfirmation({
       title: 'Clear your watchlist?',
       message: 'This will remove every title from your list.',
       confirmLabel: 'Clear list',
@@ -331,7 +336,7 @@ export default function App() {
                       entry={entry}
                       onEdit={handleEdit}
                       onRemove={openRemoveDialog}
-                      onDetails={openDetailsDialog}
+                      onDetails={setDetailsId}
                     />
                   </li>
                 ))}
@@ -345,7 +350,7 @@ export default function App() {
         <Ranking
           entries={myList}
           onReorderTens={handleReorderTens}
-          onDetails={openDetailsDialog}
+          onDetails={setDetailsId}
           rankingFilters={rankingFilters}
           setRankingFilters={setRankingFilters}
           view={rankingView}
@@ -376,6 +381,7 @@ export default function App() {
         ref={detailsDialogRef}
         onClose={() => setDetailsId(null)}
         className="details-dialog"
+        aria-labelledby="entry-details-title"
       >
         {detailsEntry && (
           <EntryDetails
@@ -393,6 +399,7 @@ export default function App() {
           setEditingId(null);
         }}
         className="details-dialog"
+        aria-labelledby="entry-editor-title"
       >
         {formEntry && (
           <EntryEditor

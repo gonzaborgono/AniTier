@@ -1,8 +1,8 @@
 export default function EntryDetails({ entry, onEdit, onRemove, onCancel }) {
   return (
     <section>
-      <img src={entry.image} />
-      <h3>{entry.title}</h3>
+      {entry.image && <img src={entry.image} alt="" />}
+      <h3 id="entry-details-title">{entry.title}</h3>
       <p>Year: {entry.year}</p>
       <p>My rating: {entry.myRating ?? 'Unrated'}</p>
       <p>Status: {entry.myStatus}</p>

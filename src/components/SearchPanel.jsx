@@ -6,6 +6,8 @@ export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searchError, setSearchError] = useState('');
+  const [selectionMessage, setSelectionMessage] = useState('');
+
   useEffect(() => {
     const text = query.trim();
 
@@ -49,6 +51,7 @@ export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
             setQuery(event.target.value);
             setResults(null);
             setSearchError('');
+            setSelectionMessage('');
           }}
         />
         <select
@@ -59,25 +62,28 @@ export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
             setMediaType(event.target.value);
             setResults(null);
             setSearchError('');
+            setSelectionMessage('');
           }}
         >
           <option value="ANIME">Anime</option>
           <option value="MANGA">Manga</option>
         </select>
       </div>
+
       {searchError && <p role="alert">{searchError}</p>}
+      {selectionMessage && <p role="status">{selectionMessage}</p>}
 
       {results !== null ? (
         results.length === 0 ? (
           <p>Nothing found</p>
         ) : (
           <ul>
-            {results.map((anime) => (
-              <li key={anime.id}>
-                <SearchResult anime={anime} />
-                <button type="button" onClick={() => onAdd(anime)}>
-                  Add
-                </button>
+            {results.map((result) => (
+              <li key={result.id}>
+                <SearchResult
+                  result={result}
+                  onSelect={() => setSelectionMessage(onAdd(result) ?? '')}
+                />
               </li>
             ))}
           </ul>

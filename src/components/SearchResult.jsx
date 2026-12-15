@@ -1,11 +1,11 @@
-export default function SearchResult({ anime }) {
+export default function SearchResult({ result, onSelect }) {
   return (
-    <div className="search-result">
-      {anime.image ? <img src={anime.image} alt="" /> : <span>No cover</span>}
-      <div>
-        <h3>{anime.title}</h3>
-        <p>({anime.year ?? 'Year unknown'})</p>
-      </div>
-    </div>
+    <button type="button" className="search-result" onClick={onSelect}>
+      {result.image ? <img src={result.image} alt="" /> : <span>No cover</span>}
+      <span className="search-result-text">
+        <strong>{result.title}</strong>
+        <span>{result.year ?? 'Year unknown'}</span>
+      </span>
+    </button>
   );
 }
