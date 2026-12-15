@@ -20,7 +20,12 @@ export function parseList(raw) {
     throw new Error('Duplicate entry IDs');
   }
 
-  return entries;
+  return entries.map((entry) => ({
+    ...entry,
+    year: Number.isInteger(entry.year) ? entry.year : null,
+    synopsis:
+      typeof entry.synopsis === 'string' ? entry.synopsis.trim() || null : null,
+  }));
 }
 
 export function readMyList() {

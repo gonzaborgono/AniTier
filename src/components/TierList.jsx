@@ -1,6 +1,6 @@
 import { tiers, tierFor } from '../lib/listStats';
 
-export default function TierList({ entries }) {
+export default function TierList({ entries, onDetails }) {
   const rows = tiers.map((tier, index) => {
     const maxRating =
       index === 0 ? 10 : (tiers[index - 1].minRating - 0.01).toFixed(2);
@@ -25,7 +25,19 @@ export default function TierList({ entries }) {
             </h3>
             <ul>
               {entriesInTier.map((entry) => (
-                <li key={entry.id}>{entry.title}</li>
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    aria-label={`View details for ${entry.title}`}
+                    onClick={() => onDetails(entry.id)}
+                  >
+                    {entry.image ? (
+                      <img src={entry.image} alt="" />
+                    ) : (
+                      entry.title
+                    )}
+                  </button>
+                </li>
               ))}
             </ul>
           </div>

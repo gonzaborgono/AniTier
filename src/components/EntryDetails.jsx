@@ -6,6 +6,8 @@ export default function EntryDetails({ entry, onEdit, onRemove, onCancel }) {
       <p>Year: {entry.year}</p>
       <p>My rating: {entry.myRating ?? 'Unrated'}</p>
       <p>Status: {entry.myStatus}</p>
+      <h4>Synopsis</h4>
+      <p>{entry.synopsis || 'No synopsis available.'}</p>
       <button type="button" onClick={onEdit}>
         Edit
       </button>

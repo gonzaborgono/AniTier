@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export default function EntryEditor({ entry, onCancel, onSave }) {
+export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
   const [rating, setRating] = useState(entry.myRating ?? '');
   const [status, setStatus] = useState(entry.myStatus);
 
@@ -23,7 +23,9 @@ export default function EntryEditor({ entry, onCancel, onSave }) {
   return (
     <form onSubmit={handleSubmit}>
       <img src={entry.image} />
-      <p>Editing {entry.title}</p>
+      <p>
+        {isAdding ? 'Adding' : 'Editing'} {entry.title}
+      </p>
       <input
         name="Rating"
         aria-label="Rating"
@@ -46,7 +48,7 @@ export default function EntryEditor({ entry, onCancel, onSave }) {
       <button type="button" onClick={onCancel}>
         Cancel
       </button>
-      <button type="submit">Save</button>
+      <button type="submit">{isAdding ? 'Add' : 'Save'}</button>
     </form>
   );
 }

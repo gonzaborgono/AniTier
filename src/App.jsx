@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import AnimeCard from './components/AnimeCard';
+import WatchlistCard from './components/WatchlistCard';
 import SearchPanel from './components/SearchPanel';
 import EntryEditor from './components/EntryEditor';
 import EntryDetails from './components/EntryDetails';
@@ -28,6 +28,7 @@ function readViewFromHash() {
 export default function App() {
   const title = 'AniTier';
   const [initial] = useState(readMyList);
+  const [storageError, setStorageError] = useState(initial.error);
   const [myList, setMyList] = useState(initial.entries);
   const [filters, setFilters] = useState(defaultFilters);
   const [rankingFilters, setRankingFilters] = useState({
@@ -37,20 +38,33 @@ export default function App() {
   const [rankingView, setRankingView] = useState('list');
   const [activeView, setActiveView] = useState(readViewFromHash);
   const [editingId, setEditingId] = useState(null);
+  const [addingEntry, setAddingEntry] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
-  const [saveError, setSaveError] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [searchVersion, setSearchVersion] = useState(0);
+  const [searchMediaType, setSearchMediaType] = useState('ANIME');
+
   const importInputRef = useRef(null);
+  const detailsDialogRef = useRef(null);
+  const editDialogRef = useRef(null);
+  const confirmDialogRef = useRef(null);
+  const addSearchDialogRef = useRef(null);
+
   useEffect(() => {
-    if (initial.error || myList === initial.entries) return;
+    if (myList === initial.entries) return;
 
     try {
       writeMyList(myList);
-      queueMicrotask(() => setSaveError(''));
+      queueMicrotask(() => setStorageError(''));
     } catch (error) {
       console.error(error);
-      queueMicrotask(() => setSaveError('Could not save your latest changes.'));
+      queueMicrotask(() =>
+        setStorageError('Could not save your latest changes.'),
+      );
     }
-  }, [myList, initial]);
+  }, [myList, initial.entries]);
+
   useEffect(() => {
     function handleHashChange() {
       setActiveView(readViewFromHash());
@@ -60,51 +74,113 @@ export default function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  useEffect(() => {
+    if (!toast) return;
+
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   function handleAdd(anime) {
-    setMyList((previousList) => {
-      if (previousList.some((item) => item.id === anime.id)) {
-        return previousList;
-      } else {
-        const entry = {
-          ...anime,
-          myStatus: 'in_progress',
-          myRating: null,
-        };
-        return [...previousList, entry];
-      }
-    });
+    if (myList.some((entry) => entry.id === anime.id)) {
+      setToast({ message: `"${anime.title}" is already in your list.` });
+      return;
+    }
+
+    const entry = {
+      ...anime,
+      myStatus: 'in_progress',
+      myRating: null,
+    };
+
+    setAddingEntry(entry);
+    editDialogRef.current?.showModal();
   }
 
-  function handleRemove(id) {
-    setMyList((previousList) => previousList.filter((item) => item.id !== id));
+  function handleConfirmAdd(id, rating, status) {
+    if (addingEntry?.id !== id) return;
+
+    const entry = { ...addingEntry, myRating: rating, myStatus: status };
+
+    setMyList((previousList) => [...previousList, entry]);
+    setSearchVersion((previousVersion) => previousVersion + 1);
+    setToast({ message: `Added "${entry.title}" to your list.` });
+    editDialogRef.current?.close();
+    addSearchDialogRef.current?.close();
+  }
+
+  function handleEdit(id) {
+    setEditingId(id);
+    detailsDialogRef.current?.close();
+    editDialogRef.current?.showModal();
   }
 
   function handleSave(id, rating, status) {
     setMyList((previousList) =>
-      previousList.map((item) => {
-        if (id === item.id) {
-          const updated = { ...item, myRating: rating, myStatus: status };
+      previousList.map((entry) => {
+        if (id === entry.id) {
+          const updated = { ...entry, myRating: rating, myStatus: status };
 
           if (rating !== 10) delete updated.tiebreakerOrder;
 
           return updated;
         }
-        return item;
+        return entry;
       }),
     );
-    setEditingId(null);
+
+    setToast({ message: 'Changes saved.' });
+
+    editDialogRef.current?.close();
+  }
+
+  function openDetailsDialog(id) {
+    setDetailsId(id);
+    detailsDialogRef.current?.showModal();
+  }
+
+  function openConfirmation(options) {
+    setConfirmation(options);
+    confirmDialogRef.current?.showModal();
+  }
+
+  function handleConfirmAction() {
+    if (!confirmation) return;
+
+    confirmDialogRef.current?.close();
+    confirmation.onConfirm();
+  }
+
+  function openRemoveDialog(id) {
+    const entry = myList.find((entry) => entry.id === id);
+    if (!entry) return;
+
+    openConfirmation({
+      title: 'Remove from your list?',
+      message: entry.title,
+      confirmLabel: 'Remove',
+      onConfirm: () => {
+        if (detailsId === id) detailsDialogRef.current?.close();
+
+        setMyList((previousList) =>
+          previousList.filter((entry) => entry.id !== id),
+        );
+
+        setToast({ message: `Removed "${entry.title}" from your list.` });
+      },
+    });
   }
 
   function handleReorderTens(orderedIds) {
     const positions = new Map(orderedIds.map((id, index) => [id, index + 1]));
 
     setMyList((previousList) =>
-      previousList.map((item) => {
-        const position = positions.get(item.id);
+      previousList.map((entry) => {
+        const position = positions.get(entry.id);
 
-        if (item.myRating !== 10 || position === undefined) return item;
+        if (entry.myRating !== 10 || position === undefined) return entry;
 
-        return { ...item, tiebreakerOrder: position };
+        return { ...entry, tiebreakerOrder: position };
       }),
     );
   }
@@ -133,34 +209,42 @@ export default function App() {
       const raw = await file.text();
       const entries = parseList(raw);
 
-      const confirmed = window.confirm(
-        `Replace your current watchlist with ${entries.length} entries?`,
-      );
-
-      if (!confirmed) return;
-
-      setMyList(entries);
-      setEditingId(null);
-      setDetailsId(null);
+      openConfirmation({
+        title: 'Replace your watchlist?',
+        message: `Your current list will be replaced with ${entries.length} entries.`,
+        confirmLabel: 'Import',
+        onConfirm: () => {
+          setMyList(entries);
+          setEditingId(null);
+          setDetailsId(null);
+        },
+      });
     } catch (error) {
       window.alert(`Could not import the watchlist. ${error.message}`);
     }
   }
 
   function handleClearList() {
-    if (window.confirm('Want to clear your entire watchlist?')) {
-      setMyList([]);
-      setEditingId(null);
-      setDetailsId(null);
-    }
+    openConfirmation({
+      title: 'Clear your watchlist?',
+      message: 'This will remove every title from your list.',
+      confirmLabel: 'Clear list',
+      onConfirm: () => {
+        setMyList([]);
+        setEditingId(null);
+        setDetailsId(null);
+        setToast({ message: 'Watchlist cleared.' });
+      },
+    });
   }
 
-  const editingEntry = myList.find((item) => item.id === editingId);
-  const detailsEntry = myList.find((item) => item.id === detailsId);
+  const editingEntry = myList.find((entry) => entry.id === editingId);
+  const formEntry = addingEntry ?? editingEntry;
+  const detailsEntry = myList.find((entry) => entry.id === detailsId);
 
   const oldestYear = Math.min(
     currentYear,
-    ...myList.map((item) => item.year).filter(Number.isInteger),
+    ...myList.map((entry) => entry.year).filter(Number.isInteger),
   );
   const selectedMinYear = Math.max(
     oldestYear,
@@ -174,14 +258,14 @@ export default function App() {
     selectedMinYear === oldestYear && selectedMaxYear === currentYear;
 
   const visibleEntries = myList.filter(
-    (item) =>
-      item.title.toLowerCase().includes(filters.title.trim().toLowerCase()) &&
-      (filters.status === 'all' || item.myStatus === filters.status) &&
-      (filters.category === 'all' || item.category === filters.category) &&
+    (entry) =>
+      entry.title.toLowerCase().includes(filters.title.trim().toLowerCase()) &&
+      (filters.status === 'all' || entry.myStatus === filters.status) &&
+      (filters.category === 'all' || entry.category === filters.category) &&
       (fullYearRange ||
-        (Number.isInteger(item.year) &&
-          item.year >= selectedMinYear &&
-          item.year <= selectedMaxYear)),
+        (Number.isInteger(entry.year) &&
+          entry.year >= selectedMinYear &&
+          entry.year <= selectedMaxYear)),
   );
 
   const sortedEntries = sortWatchlist(visibleEntries, filters.sortOrder);
@@ -197,9 +281,19 @@ export default function App() {
       </nav>
       {activeView === 'list' && (
         <>
-          <SearchPanel onAdd={handleAdd} />
           <section>
             <h2>My list</h2>
+            <WatchListControls
+              filters={filters}
+              setFilters={setFilters}
+              years={{
+                oldestYear,
+                currentYear,
+                selectedMinYear,
+                selectedMaxYear,
+              }}
+              onReset={() => setFilters(defaultFilters)}
+            />
             <button type="button" onClick={handleExport}>
               Export
             </button>
@@ -219,53 +313,31 @@ export default function App() {
             <button type="button" onClick={handleClearList}>
               Clear list
             </button>
-            <WatchListControls
-              filters={filters}
-              setFilters={setFilters}
-              years={{
-                oldestYear,
-                currentYear,
-                selectedMinYear,
-                selectedMaxYear,
-              }}
-              onReset={() => setFilters(defaultFilters)}
-            />
+            <button
+              type="button"
+              onClick={() => addSearchDialogRef.current?.showModal()}
+            >
+              +Add to my list
+            </button>
             {myList.length === 0 ? (
               <p>Your list is empty</p>
             ) : visibleEntries.length === 0 ? (
               <p>No results for the applied filters</p>
             ) : (
               <ul>
-                {sortedEntries.map((elem) => (
-                  <li key={elem.id}>
-                    <AnimeCard
-                      anime={elem}
-                      onEdit={setEditingId}
-                      onRemove={handleRemove}
-                      onDetails={setDetailsId}
+                {sortedEntries.map((entry) => (
+                  <li key={entry.id}>
+                    <WatchlistCard
+                      entry={entry}
+                      onEdit={handleEdit}
+                      onRemove={openRemoveDialog}
+                      onDetails={openDetailsDialog}
                     />
                   </li>
                 ))}
               </ul>
             )}
-            {initial.error && <p role="alert">{initial.error}</p>}
-            {saveError && <p role="alert">{saveError}</p>}
-            {detailsEntry && (
-              <EntryDetails
-                entry={detailsEntry}
-                onEdit={() => setEditingId(detailsId)}
-                onRemove={() => handleRemove(detailsId)}
-                onCancel={() => setDetailsId(null)}
-              />
-            )}
-            {editingEntry && (
-              <EntryEditor
-                key={editingId}
-                entry={editingEntry}
-                onCancel={() => setEditingId(null)}
-                onSave={handleSave}
-              />
-            )}
+            {storageError && <p role="alert">{storageError}</p>}
           </section>
         </>
       )}
@@ -273,6 +345,7 @@ export default function App() {
         <Ranking
           entries={myList}
           onReorderTens={handleReorderTens}
+          onDetails={openDetailsDialog}
           rankingFilters={rankingFilters}
           setRankingFilters={setRankingFilters}
           view={rankingView}
@@ -280,6 +353,82 @@ export default function App() {
         />
       )}
       {activeView === 'home' && <Home entries={myList} />}
+      <dialog
+        ref={addSearchDialogRef}
+        className="details-dialog"
+        aria-labelledby="add-search-title"
+      >
+        <h2 id="add-search-title">Add to my list</h2>
+        <SearchPanel
+          key={searchVersion}
+          onAdd={handleAdd}
+          mediaType={searchMediaType}
+          setMediaType={setSearchMediaType}
+        />
+        <button
+          type="button"
+          onClick={() => addSearchDialogRef.current?.close()}
+        >
+          Close
+        </button>
+      </dialog>
+      <dialog
+        ref={detailsDialogRef}
+        onClose={() => setDetailsId(null)}
+        className="details-dialog"
+      >
+        {detailsEntry && (
+          <EntryDetails
+            entry={detailsEntry}
+            onEdit={() => handleEdit(detailsEntry.id)}
+            onRemove={() => openRemoveDialog(detailsEntry.id)}
+            onCancel={() => detailsDialogRef.current?.close()}
+          />
+        )}
+      </dialog>
+      <dialog
+        ref={editDialogRef}
+        onClose={() => {
+          setAddingEntry(null);
+          setEditingId(null);
+        }}
+        className="details-dialog"
+      >
+        {formEntry && (
+          <EntryEditor
+            key={formEntry.id}
+            entry={formEntry}
+            isAdding={addingEntry !== null}
+            onCancel={() => editDialogRef.current?.close()}
+            onSave={addingEntry ? handleConfirmAdd : handleSave}
+          />
+        )}
+      </dialog>
+      <dialog
+        ref={confirmDialogRef}
+        onClose={() => setConfirmation(null)}
+        className="details-dialog"
+        aria-labelledby="confirmation-title"
+      >
+        {confirmation && (
+          <>
+            <h3 id="confirmation-title">{confirmation.title}</h3>
+            <p>{confirmation.message}</p>
+            <button
+              type="button"
+              onClick={() => confirmDialogRef.current?.close()}
+            >
+              Cancel
+            </button>
+            <button type="button" onClick={handleConfirmAction}>
+              {confirmation.confirmLabel}
+            </button>
+          </>
+        )}
+      </dialog>
+      <div role="status">
+        {toast && <p className="toast">{toast.message}</p>}
+      </div>
     </main>
   );
 }

@@ -1,17 +1,18 @@
 import { rankEntries } from '../lib/listStats';
 import EntryFilters from './EntryFilters';
-import { useState } from 'react';
+import { useRef } from 'react';
 import TierList from './TierList';
 
 export default function Ranking({
   entries,
   onReorderTens,
+  onDetails,
   rankingFilters,
   setRankingFilters,
   view,
   setView,
 }) {
-  const [showTenOrder, setShowTenOrder] = useState(false);
+  const tenOrderDialogRef = useRef(null);
 
   const rankedEntries = rankEntries(entries);
 
@@ -56,11 +57,20 @@ export default function Ranking({
         Tier List
       </button>
       {ranked10Entries.length >= 2 && (
-        <button type="button" onClick={() => setShowTenOrder((open) => !open)}>
+        <button
+          type="button"
+          onClick={() => tenOrderDialogRef.current?.showModal()}
+        >
           Order my 10s
         </button>
       )}
-      {showTenOrder && ranked10Entries.length >= 2 && (
+
+      <dialog
+        ref={tenOrderDialogRef}
+        className="details-dialog"
+        aria-labelledby="ten-order-title"
+      >
+        <h3 id="ten-order-title">Order my 10s</h3>
         <ol>
           {ranked10Entries.map((entry, index) => (
             <li key={entry.id}>
@@ -83,7 +93,14 @@ export default function Ranking({
             </li>
           ))}
         </ol>
-      )}
+        <button
+          type="button"
+          onClick={() => tenOrderDialogRef.current?.close()}
+        >
+          Done
+        </button>
+      </dialog>
+
       {rankedEntries.length === 0 ? (
         <p>No rated titles yet.</p>
       ) : visibleEntries.length === 0 ? (
@@ -92,13 +109,16 @@ export default function Ranking({
         <ol>
           {visibleEntries.map((entry) => (
             <li key={entry.id}>
-              <p>{entry.title}</p>
+              <button type="button" onClick={() => onDetails(entry.id)}>
+                {entry.image && <img src={entry.image} alt="" />}
+                <span>{entry.title}</span>
+              </button>
               <p>{entry.myRating}</p>
             </li>
           ))}
         </ol>
       ) : (
-        <TierList entries={visibleEntries} />
+        <TierList entries={visibleEntries} onDetails={onDetails} />
       )}
     </section>
   );

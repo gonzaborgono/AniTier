@@ -5,17 +5,19 @@ const query = `
         id
         title {romaji}
         startDate {year}
+        description(asHtml: false)
         coverImage {medium}
       }
     }
   }
 `;
 
-export async function searchAniList(title, type) {
+export async function searchAniList(title, type, signal) {
   const response = await fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, variables: { title, type } }),
+    signal,
   });
 
   if (!response.ok) throw new Error(`AniList returned HTTP ${response.status}`);
@@ -24,11 +26,12 @@ export async function searchAniList(title, type) {
 
   if (payload.errors?.length) throw new Error(payload.errors[0].message);
 
-  return payload.data.Page.media.map((item) => ({
-    id: item.id,
+  return payload.data.Page.media.map((media) => ({
+    id: media.id,
     category: type.toLowerCase(),
-    title: item.title.romaji,
-    year: item.startDate?.year ?? null,
-    image: item.coverImage?.medium ?? null,
+    title: media.title.romaji,
+    year: media.startDate?.year ?? null,
+    image: media.coverImage?.medium ?? null,
+    synopsis: media.description?.trim() || null,
   }));
 }
