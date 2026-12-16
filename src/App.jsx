@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import WatchlistCard from './components/WatchlistCard';
 import SearchPanel from './components/SearchPanel';
 import EntryEditor from './components/EntryEditor';
@@ -9,6 +9,7 @@ import sortWatchlist from './lib/sortWatchlist';
 import Ranking from './components/Ranking';
 import Home from './components/Home';
 import DialogCloseButton from './components/DialogCloseButton';
+import DismissibleDialog from './components/DismissibleDialog';
 
 const currentYear = new Date().getFullYear();
 
@@ -26,11 +27,48 @@ function readViewFromHash() {
   return ['home', 'list', 'ranking'].includes(view) ? view : 'list';
 }
 
+function getWatchlistView(entries, filters) {
+  const oldestYear = entries.reduce(
+    (oldest, { year }) =>
+      Number.isInteger(year) ? Math.min(oldest, year) : oldest,
+    currentYear,
+  );
+  const selectedMinYear = Math.max(
+    oldestYear,
+    filters.yearRange.min ?? oldestYear,
+  );
+  const selectedMaxYear = Math.max(
+    selectedMinYear,
+    filters.yearRange.max ?? currentYear,
+  );
+  const fullYearRange =
+    selectedMinYear === oldestYear && selectedMaxYear === currentYear;
+  const title = filters.title.trim().toLowerCase();
+
+  const visibleEntries = entries.filter(
+    (entry) =>
+      entry.title.toLowerCase().includes(title) &&
+      (filters.status === 'all' || entry.myStatus === filters.status) &&
+      (filters.category === 'all' || entry.category === filters.category) &&
+      (fullYearRange ||
+        (Number.isInteger(entry.year) &&
+          entry.year >= selectedMinYear &&
+          entry.year <= selectedMaxYear)),
+  );
+
+  return {
+    years: { oldestYear, currentYear, selectedMinYear, selectedMaxYear },
+    sortedEntries: sortWatchlist(visibleEntries, filters.sortOrder),
+  };
+}
+
 export default function App() {
-  const title = 'AniTier';
-  const [initial] = useState(readMyList);
-  const [storageError, setStorageError] = useState(initial.error);
-  const [myList, setMyList] = useState(initial.entries);
+  const [listState, setListState] = useState(() => ({
+    ...readMyList(),
+    dirty: false,
+  }));
+  const [storageError, setStorageError] = useState(listState.error);
+  const { entries: myList, dirty } = listState;
   const [filters, setFilters] = useState(defaultFilters);
   const [rankingFilters, setRankingFilters] = useState({
     category: 'all',
@@ -39,11 +77,9 @@ export default function App() {
   const [rankingView, setRankingView] = useState('list');
   const [activeView, setActiveView] = useState(readViewFromHash);
   const [editingId, setEditingId] = useState(null);
-  const [addingEntry, setAddingEntry] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [toast, setToast] = useState(null);
-  const [searchVersion, setSearchVersion] = useState(0);
   const [searchMediaType, setSearchMediaType] = useState('ANIME');
 
   const importInputRef = useRef(null);
@@ -51,9 +87,10 @@ export default function App() {
   const editDialogRef = useRef(null);
   const confirmDialogRef = useRef(null);
   const addSearchDialogRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   useEffect(() => {
-    if (myList === initial.entries) return;
+    if (!dirty) return;
 
     try {
       writeMyList(myList);
@@ -64,7 +101,7 @@ export default function App() {
         setStorageError('Could not save your latest changes.'),
       );
     }
-  }, [myList, initial.entries]);
+  }, [myList, dirty]);
 
   useEffect(() => {
     function handleHashChange() {
@@ -91,39 +128,41 @@ export default function App() {
   useEffect(() => {
     if (detailsId === null) return;
 
-    detailsDialogRef.current?.showModal();
+    const dialog = detailsDialogRef.current;
+    if (!dialog) return;
+
+    dialog.showModal();
+    dialog.scrollTop = 0;
   }, [detailsId]);
 
   useEffect(() => {
-    if (editingId === null && addingEntry === null) return;
+    if (editingId === null) return;
 
     editDialogRef.current?.showModal();
-  }, [editingId, addingEntry]);
+  }, [editingId]);
 
-  function handleAdd(anime) {
-    if (myList.some((entry) => entry.id === anime.id)) {
-      return `"${anime.title}" is already in your list.`;
-    }
-
-    const entry = {
-      ...anime,
-      myStatus: 'in_progress',
-      myRating: null,
-    };
-
-    setAddingEntry(entry);
+  function updateMyList(update) {
+    setListState((previous) => {
+      const entries = update(previous.entries);
+      return entries === previous.entries
+        ? previous
+        : { ...previous, entries, dirty: true };
+    });
   }
 
-  function handleConfirmAdd(id, rating, status) {
-    if (addingEntry?.id !== id) return;
+  function handleAdd(result, rating, status) {
+    const entry = { ...result, myRating: rating, myStatus: status };
 
-    const entry = { ...addingEntry, myRating: rating, myStatus: status };
+    updateMyList((previousList) =>
+      previousList.some((savedEntry) => savedEntry.id === entry.id)
+        ? previousList
+        : [...previousList, entry],
+    );
+  }
 
-    setMyList((previousList) => [...previousList, entry]);
-    setSearchVersion((previousVersion) => previousVersion + 1);
-    setToast({ message: `Added "${entry.title}" to your list.` });
-    editDialogRef.current?.close();
-    addSearchDialogRef.current?.close();
+  function openAddSearch() {
+    addSearchDialogRef.current?.showModal();
+    searchInputRef.current?.focus();
   }
 
   function handleEdit(id) {
@@ -132,7 +171,7 @@ export default function App() {
   }
 
   function handleSave(id, rating, status) {
-    setMyList((previousList) =>
+    updateMyList((previousList) =>
       previousList.map((entry) => {
         if (id === entry.id) {
           const updated = { ...entry, myRating: rating, myStatus: status };
@@ -168,7 +207,7 @@ export default function App() {
       onConfirm: () => {
         if (detailsId === id) detailsDialogRef.current?.close();
 
-        setMyList((previousList) =>
+        updateMyList((previousList) =>
           previousList.filter((entry) => entry.id !== id),
         );
 
@@ -180,7 +219,7 @@ export default function App() {
   function handleReorderTens(orderedIds) {
     const positions = new Map(orderedIds.map((id, index) => [id, index + 1]));
 
-    setMyList((previousList) =>
+    updateMyList((previousList) =>
       previousList.map((entry) => {
         const position = positions.get(entry.id);
 
@@ -220,7 +259,7 @@ export default function App() {
         message: `Your current list will be replaced with ${entries.length} entries.`,
         confirmLabel: 'Import',
         onConfirm: () => {
-          setMyList(entries);
+          updateMyList(() => entries);
           setEditingId(null);
           setDetailsId(null);
         },
@@ -236,7 +275,7 @@ export default function App() {
       message: 'This will remove every title from your list.',
       confirmLabel: 'Clear list',
       onConfirm: () => {
-        setMyList([]);
+        updateMyList(() => []);
         setEditingId(null);
         setDetailsId(null);
         setToast({ message: 'Watchlist cleared.' });
@@ -245,93 +284,93 @@ export default function App() {
   }
 
   const editingEntry = myList.find((entry) => entry.id === editingId);
-  const formEntry = addingEntry ?? editingEntry;
   const detailsEntry = myList.find((entry) => entry.id === detailsId);
 
-  const oldestYear = Math.min(
-    currentYear,
-    ...myList.map((entry) => entry.year).filter(Number.isInteger),
+  const watchlist = useMemo(
+    () => (activeView === 'list' ? getWatchlistView(myList, filters) : null),
+    [activeView, myList, filters],
   );
-  const selectedMinYear = Math.max(
-    oldestYear,
-    filters.yearRange.min ?? oldestYear,
-  );
-  const selectedMaxYear = Math.max(
-    selectedMinYear,
-    filters.yearRange.max ?? currentYear,
-  );
-  const fullYearRange =
-    selectedMinYear === oldestYear && selectedMaxYear === currentYear;
-
-  const visibleEntries = myList.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(filters.title.trim().toLowerCase()) &&
-      (filters.status === 'all' || entry.myStatus === filters.status) &&
-      (filters.category === 'all' || entry.category === filters.category) &&
-      (fullYearRange ||
-        (Number.isInteger(entry.year) &&
-          entry.year >= selectedMinYear &&
-          entry.year <= selectedMaxYear)),
-  );
-
-  const sortedEntries = sortWatchlist(visibleEntries, filters.sortOrder);
 
   return (
-    <main>
-      <h1>{title}</h1>
-      <p>My Anime Catalog</p>
-      <nav aria-label="My Library">
-        <a href="#home">Home</a>
-        <a href="#list">My List</a>
-        <a href="#ranking">Ranking</a>
-      </nav>
-      {activeView === 'list' && (
-        <>
-          <section>
-            <h2>My list</h2>
-            <WatchListControls
-              filters={filters}
-              setFilters={setFilters}
-              years={{
-                oldestYear,
-                currentYear,
-                selectedMinYear,
-                selectedMaxYear,
-              }}
-              onReset={() => setFilters(defaultFilters)}
-            />
-            <button type="button" onClick={handleExport}>
-              Export
-            </button>
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
+    <>
+      <header className="site-header">
+        <div className="header-inner">
+          <a href="#home" className="site-logo">
+            AniTier
+          </a>
+          <nav className="site-nav" aria-label="My Library">
+            <a
+              href="#home"
+              aria-current={activeView === 'home' ? 'page' : undefined}
             >
-              Import
-            </button>
-            <input
-              ref={importInputRef}
-              hidden
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImport}
-            />
-            <button type="button" onClick={handleClearList}>
-              Clear list
-            </button>
-            <button
-              type="button"
-              onClick={() => addSearchDialogRef.current?.showModal()}
+              Home
+            </a>
+            <a
+              href="#ranking"
+              aria-current={activeView === 'ranking' ? 'page' : undefined}
             >
-              +Add to my list
-            </button>
+              Ranking
+            </a>
+            <a
+              href="#list"
+              aria-current={activeView === 'list' ? 'page' : undefined}
+            >
+              My List
+            </a>
+          </nav>
+        </div>
+      </header>
+      <main className="site-main">
+        {watchlist && (
+          <section className="watchlist">
+            <h1>My List</h1>
+            <div className="watchlist-toolbar">
+              <WatchListControls
+                filters={filters}
+                setFilters={setFilters}
+                years={watchlist.years}
+                onReset={() => setFilters(defaultFilters)}
+              />
+              <div className="watchlist-actions">
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  Import
+                </button>
+                <button type="button" onClick={handleExport}>
+                  Export
+                </button>
+                <input
+                  ref={importInputRef}
+                  hidden
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImport}
+                />
+                <button
+                  type="button"
+                  className="text-danger"
+                  onClick={handleClearList}
+                >
+                  Clear list
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={openAddSearch}
+                >
+                  + Add to my list
+                </button>
+              </div>
+            </div>
             {myList.length === 0 ? (
-              <p>Your list is empty</p>
-            ) : visibleEntries.length === 0 ? (
-              <p>No results for the applied filters</p>
+              <p className="empty-state">Your list is empty.</p>
+            ) : watchlist.sortedEntries.length === 0 ? (
+              <p className="empty-state">No titles match these filters.</p>
             ) : (
-              <ul>
-                {sortedEntries.map((entry) => (
+              <ul className="card-list">
+                {watchlist.sortedEntries.map((entry) => (
                   <li key={entry.id}>
                     <WatchlistCard
                       entry={entry}
@@ -343,30 +382,37 @@ export default function App() {
                 ))}
               </ul>
             )}
-            {storageError && <p role="alert">{storageError}</p>}
+            {storageError && (
+              <p className="form-error" role="alert">
+                {storageError}
+              </p>
+            )}
           </section>
-        </>
-      )}
-      {activeView === 'ranking' && (
-        <Ranking
-          entries={myList}
-          onReorderTens={handleReorderTens}
-          onDetails={setDetailsId}
-          rankingFilters={rankingFilters}
-          setRankingFilters={setRankingFilters}
-          view={rankingView}
-          setView={setRankingView}
-        />
-      )}
-      {activeView === 'home' && <Home entries={myList} />}
-      <dialog
+        )}
+        {activeView === 'ranking' && (
+          <Ranking
+            entries={myList}
+            onReorderTens={handleReorderTens}
+            onDetails={setDetailsId}
+            rankingFilters={rankingFilters}
+            setRankingFilters={setRankingFilters}
+            view={rankingView}
+            setView={setRankingView}
+          />
+        )}
+        {activeView === 'home' && <Home entries={myList} />}
+      </main>
+      <footer className="site-footer">© {currentYear} AniTier</footer>
+      <DismissibleDialog
         ref={addSearchDialogRef}
-        className="details-dialog"
+        className="details-dialog search-dialog"
         aria-labelledby="add-search-title"
       >
         <h2 id="add-search-title">Add to my list</h2>
         <SearchPanel
-          key={searchVersion}
+          dialogRef={addSearchDialogRef}
+          inputRef={searchInputRef}
+          savedEntries={myList}
           onAdd={handleAdd}
           mediaType={searchMediaType}
           setMediaType={setSearchMediaType}
@@ -374,8 +420,8 @@ export default function App() {
         <DialogCloseButton
           onClose={() => addSearchDialogRef.current?.close()}
         />
-      </dialog>
-      <dialog
+      </DismissibleDialog>
+      <DismissibleDialog
         ref={detailsDialogRef}
         onClose={() => setDetailsId(null)}
         className="details-dialog"
@@ -389,51 +435,56 @@ export default function App() {
             onCancel={() => detailsDialogRef.current?.close()}
           />
         )}
-      </dialog>
-      <dialog
+      </DismissibleDialog>
+      <DismissibleDialog
         ref={editDialogRef}
-        onClose={() => {
-          setAddingEntry(null);
-          setEditingId(null);
-        }}
+        onClose={() => setEditingId(null)}
         className="details-dialog"
         aria-labelledby="entry-editor-title"
       >
-        {formEntry && (
+        {editingEntry && (
           <EntryEditor
-            key={formEntry.id}
-            entry={formEntry}
-            isAdding={addingEntry !== null}
+            key={editingEntry.id}
+            entry={editingEntry}
             onCancel={() => editDialogRef.current?.close()}
-            onSave={addingEntry ? handleConfirmAdd : handleSave}
+            onSave={(rating, status) =>
+              handleSave(editingEntry.id, rating, status)
+            }
           />
         )}
-      </dialog>
-      <dialog
+      </DismissibleDialog>
+      <DismissibleDialog
         ref={confirmDialogRef}
         onClose={() => setConfirmation(null)}
-        className="details-dialog"
+        className="details-dialog confirmation-dialog"
         aria-labelledby="confirmation-title"
+        aria-describedby="confirmation-message"
       >
         {confirmation && (
           <>
             <h3 id="confirmation-title">{confirmation.title}</h3>
-            <p>{confirmation.message}</p>
-            <button
-              type="button"
-              onClick={() => confirmDialogRef.current?.close()}
-            >
-              Cancel
-            </button>
-            <button type="button" onClick={handleConfirmAction}>
-              {confirmation.confirmLabel}
-            </button>
+            <p id="confirmation-message">{confirmation.message}</p>
+            <div className="dialog-actions">
+              <button
+                type="button"
+                onClick={() => confirmDialogRef.current?.close()}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                onClick={handleConfirmAction}
+              >
+                {confirmation.confirmLabel}
+              </button>
+            </div>
           </>
         )}
-      </dialog>
+      </DismissibleDialog>
       <div role="status">
         {toast && <p className="toast">{toast.message}</p>}
       </div>
-    </main>
+    </>
   );
 }

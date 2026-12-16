@@ -1,11 +1,26 @@
-export default function SearchResult({ result, onSelect }) {
+export default function SearchResult({ result, alreadySaved, onSelect }) {
   return (
-    <button type="button" className="search-result" onClick={onSelect}>
-      {result.image ? <img src={result.image} alt="" /> : <span>No cover</span>}
+    <button
+      type="button"
+      className="search-result"
+      disabled={alreadySaved}
+      onClick={onSelect}
+    >
+      {result.image ? (
+        <img src={result.image} alt="" />
+      ) : (
+        <span
+          className="search-result-cover cover-missing"
+          aria-hidden="true"
+        />
+      )}
       <span className="search-result-text">
         <strong>{result.title}</strong>
         <span>{result.year ?? 'Year unknown'}</span>
       </span>
+      {alreadySaved && (
+        <span className="search-result-saved">In your list</span>
+      )}
     </button>
   );
 }

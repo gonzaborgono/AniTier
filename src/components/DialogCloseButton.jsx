@@ -6,7 +6,7 @@ export default function DialogCloseButton({ onClose }) {
       aria-label="Close dialog"
       onClick={onClose}
     >
-      x
+      ×
     </button>
   );
 }

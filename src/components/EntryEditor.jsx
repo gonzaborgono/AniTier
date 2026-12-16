@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import DialogCloseButton from './DialogCloseButton';
 
 export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
   const [rating, setRating] = useState(entry.myRating ?? '');
-  const [status, setStatus] = useState(entry.myStatus);
+  const [status, setStatus] = useState(entry.myStatus ?? 'in_progress');
+  const fieldId = useId();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -18,36 +19,41 @@ export default function EntryEditor({ entry, isAdding, onCancel, onSave }) {
       return;
     }
 
-    onSave(entry.id, score, status);
+    onSave(score, status);
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      {entry.image && <img src={entry.image} alt="" />}
-      <h3 id="entry-editor-title">
-        {isAdding ? 'Adding' : 'Editing'} {entry.title}
-      </h3>
+    <form className="entry-editor" onSubmit={handleSubmit}>
+      {entry.image && <img className="dialog-cover" src={entry.image} alt="" />}
+      <h2 id={isAdding ? undefined : 'entry-editor-title'}>
+        {isAdding ? entry.title : `Editing ${entry.title}`}
+      </h2>
+      <label htmlFor={`${fieldId}-rating`}>Rating</label>
       <input
+        id={`${fieldId}-rating`}
         name="Rating"
-        aria-label="Rating"
         type="number"
         step="0.01"
         min="1"
         max="10"
+        autoFocus={isAdding}
         value={rating}
         onChange={(event) => setRating(event.target.value)}
       />
+      <label htmlFor={`${fieldId}-status`}>Status</label>
       <select
+        id={`${fieldId}-status`}
         name="Status"
-        aria-label="Status"
         value={status}
         onChange={(event) => setStatus(event.target.value)}
       >
         <option value="in_progress">In progress</option>
         <option value="finished">Finished</option>
       </select>
-      <button type="submit">{isAdding ? 'Add' : 'Save'}</button>
-      <DialogCloseButton onClose={onCancel} />
+      <button type="submit" className="primary-button">
+        {isAdding ? 'Add' : 'Save'}
+      </button>
+      {onCancel && <DialogCloseButton onClose={onCancel} />}
     </form>
   );
 }

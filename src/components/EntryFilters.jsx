@@ -15,29 +15,33 @@ export default function EntryFilters({ category, status, onChange }) {
     <>
       <fieldset className="entry-filter-group">
         <legend>Category</legend>
-        {categoryOptions.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={category === value}
-            onClick={() => onChange({ category: value })}
-          >
-            {label}
-          </button>
-        ))}
+        <div className="toggle-group">
+          {categoryOptions.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={category === value}
+              onClick={() => onChange({ category: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </fieldset>
       <fieldset className="entry-filter-group">
         <legend>Status</legend>
-        {statusOptions.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={status === value}
-            onClick={() => onChange({ status: value })}
-          >
-            {label}
-          </button>
-        ))}
+        <div className="toggle-group">
+          {statusOptions.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={status === value}
+              onClick={() => onChange({ status: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </fieldset>
     </>
   );

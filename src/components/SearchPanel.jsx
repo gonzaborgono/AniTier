@@ -1,12 +1,43 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { searchAniList } from '../api/anilist';
+import EntryEditor from './EntryEditor';
 import SearchResult from './SearchResult';
 
-export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
+export default function SearchPanel({
+  dialogRef,
+  inputRef,
+  savedEntries,
+  onAdd,
+  mediaType,
+  setMediaType,
+}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searchError, setSearchError] = useState('');
-  const [selectionMessage, setSelectionMessage] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [selectedResult, setSelectedResult] = useState(null);
+  const [addedTitle, setAddedTitle] = useState(null);
+  const savedIds = useMemo(
+    () => new Set(savedEntries.map((entry) => entry.id)),
+    [savedEntries],
+  );
+  const selection =
+    selectedResult && !savedIds.has(selectedResult.id) ? selectedResult : null;
+  const resultsVisible = dropdownOpen && results !== null;
+  const resultCount = results?.length ?? 0;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    function resetEditor() {
+      setSelectedResult(null);
+      setAddedTitle(null);
+    }
+
+    dialog.addEventListener('close', resetEditor);
+    return () => dialog.removeEventListener('close', resetEditor);
+  }, [dialogRef]);
 
   useEffect(() => {
     const text = query.trim();
@@ -37,23 +68,27 @@ export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
     };
   }, [query, mediaType]);
 
+  function handleSave(rating, status) {
+    onAdd(selection, rating, status);
+    setAddedTitle(selection.title);
+    setSelectedResult(null);
+    setQuery('');
+    setResults(null);
+    setSearchError('');
+    setDropdownOpen(false);
+    inputRef.current?.focus();
+  }
+
   return (
-    <section>
-      <h2>Search Panel</h2>
-      <div>
-        <input
-          name="Title"
-          aria-label="Title"
-          placeholder="Search by title..."
-          type="text"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setResults(null);
-            setSearchError('');
-            setSelectionMessage('');
-          }}
-        />
+    <div className="search-panel">
+      <div
+        className="search-fields"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setDropdownOpen(false);
+          }
+        }}
+      >
         <select
           name="mediaType"
           aria-label="Media type"
@@ -62,33 +97,97 @@ export default function SearchPanel({ onAdd, mediaType, setMediaType }) {
             setMediaType(event.target.value);
             setResults(null);
             setSearchError('');
-            setSelectionMessage('');
+            setSelectedResult(null);
+            setAddedTitle(null);
+            setDropdownOpen(true);
           }}
         >
           <option value="ANIME">Anime</option>
           <option value="MANGA">Manga</option>
         </select>
+        <div className="search-input-wrap">
+          <input
+            ref={inputRef}
+            name="Title"
+            aria-label="Title"
+            placeholder="Search by title..."
+            type="text"
+            autoComplete="off"
+            value={query}
+            onFocus={() => setDropdownOpen(true)}
+            onClick={() => setDropdownOpen(true)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setResults(null);
+              setSearchError('');
+              setAddedTitle(null);
+              setDropdownOpen(true);
+            }}
+          />
+          {dropdownOpen && (results !== null || searchError) && (
+            <div className="search-dropdown">
+              {searchError ? (
+                <p className="search-message form-error" role="alert">
+                  {searchError}
+                </p>
+              ) : results.length === 0 ? (
+                <p className="search-message">Nothing found.</p>
+              ) : (
+                <ul className="search-results">
+                  {results.map((result) => {
+                    const alreadySaved = savedIds.has(result.id);
+
+                    return (
+                      <li
+                        key={result.id}
+                        onPointerDown={
+                          alreadySaved
+                            ? (event) => event.preventDefault()
+                            : undefined
+                        }
+                      >
+                        <SearchResult
+                          result={result}
+                          alreadySaved={alreadySaved}
+                          onSelect={() => {
+                            setSelectedResult(result);
+                            setDropdownOpen(false);
+                          }}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-
-      {searchError && <p role="alert">{searchError}</p>}
-      {selectionMessage && <p role="status">{selectionMessage}</p>}
-
-      {results !== null ? (
-        results.length === 0 ? (
-          <p>Nothing found</p>
-        ) : (
-          <ul>
-            {results.map((result) => (
-              <li key={result.id}>
-                <SearchResult
-                  result={result}
-                  onSelect={() => setSelectionMessage(onAdd(result) ?? '')}
-                />
-              </li>
-            ))}
-          </ul>
+      <p className="sr-only" role="status">
+        {resultsVisible &&
+          `${resultCount} ${resultCount === 1 ? 'result' : 'results'} found.`}
+      </p>
+      <div role="status">
+        {addedTitle !== null && (
+          <p className="search-placeholder">
+            Added “{addedTitle}” to your list.
+          </p>
+        )}
+      </div>
+      {selection ? (
+        <EntryEditor
+          key={selection.id}
+          entry={selection}
+          isAdding
+          onSave={handleSave}
+        />
+      ) : (
+        addedTitle === null && (
+          <p className="search-placeholder">
+            Search and select a title to add it to your list.
+          </p>
         )
-      ) : null}
-    </section>
+      )}
+    </div>
   );
 }

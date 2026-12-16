@@ -9,7 +9,17 @@ export default function WatchListControls({
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersRef = useRef(null);
+  const filtersButtonRef = useRef(null);
   const { oldestYear, currentYear, selectedMinYear, selectedMaxYear } = years;
+  const yearSpan = currentYear - oldestYear;
+  const startPercent = yearSpan
+    ? ((selectedMinYear - oldestYear) / yearSpan) * 100
+    : 0;
+  const endPercent = yearSpan
+    ? ((selectedMaxYear - oldestYear) / yearSpan) * 100
+    : 100;
+  const prioritizeMin =
+    selectedMinYear === selectedMaxYear && startPercent >= 50;
 
   useEffect(() => {
     if (!filtersOpen) return;
@@ -30,12 +40,12 @@ export default function WatchListControls({
   }, [filtersOpen]);
 
   return (
-    <>
+    <div className="watchlist-filter-bar">
       <input
         type="text"
         name="listFilter"
         aria-label="Filter my list by title"
-        placeholder="Search on my list..."
+        placeholder="Search my list..."
         value={filters.title}
         onChange={(event) =>
           setFilters((previous) => ({
@@ -44,8 +54,19 @@ export default function WatchListControls({
           }))
         }
       />
-      <div ref={filtersRef}>
+      <div
+        className="filter-anchor"
+        ref={filtersRef}
+        onKeyDown={(event) => {
+          if (!filtersOpen || event.key !== 'Escape') return;
+
+          event.preventDefault();
+          setFiltersOpen(false);
+          filtersButtonRef.current?.focus();
+        }}
+      >
         <button
+          ref={filtersButtonRef}
           type="button"
           aria-expanded={filtersOpen}
           aria-controls="watchlist-filters"
@@ -53,59 +74,17 @@ export default function WatchListControls({
         >
           Filters
         </button>
-        <div id="watchlist-filters" hidden={!filtersOpen}>
+        <div
+          className="filter-panel"
+          id="watchlist-filters"
+          hidden={!filtersOpen}
+        >
           <EntryFilters
             category={filters.category}
             status={filters.status}
             onChange={(changes) =>
               setFilters((previous) => ({ ...previous, ...changes }))
             }
-          />
-          <label htmlFor="watchlist-min-year">From year</label>
-          <input
-            id="watchlist-min-year"
-            type="range"
-            name="MinYear"
-            min={oldestYear}
-            max={currentYear}
-            step={1}
-            value={selectedMinYear}
-            onChange={(event) => {
-              const year = Number(event.target.value);
-              setFilters((previous) => ({
-                ...previous,
-                yearRange: {
-                  ...previous.yearRange,
-                  min:
-                    year === oldestYear
-                      ? null
-                      : Math.min(year, selectedMaxYear),
-                },
-              }));
-            }}
-          />
-          <label htmlFor="watchlist-max-year">To year</label>
-          <input
-            id="watchlist-max-year"
-            type="range"
-            name="MaxYear"
-            min={oldestYear}
-            max={currentYear}
-            step={1}
-            value={selectedMaxYear}
-            onChange={(event) => {
-              const year = Number(event.target.value);
-              setFilters((previous) => ({
-                ...previous,
-                yearRange: {
-                  ...previous.yearRange,
-                  max:
-                    year === currentYear
-                      ? null
-                      : Math.max(year, selectedMinYear),
-                },
-              }));
-            }}
           />
           <label htmlFor="watchlist-sort-order">Sort by</label>
           <select
@@ -128,14 +107,79 @@ export default function WatchListControls({
             <option value="newest_year">Release year (newest first)</option>
             <option value="oldest_year">Release year (oldest first)</option>
           </select>
-          <button type="button" onClick={onReset}>
+          <fieldset className="year-filter">
+            <legend>Release year</legend>
+            <div
+              className="year-slider"
+              style={{
+                '--year-start': `${startPercent}%`,
+                '--year-end': `${endPercent}%`,
+              }}
+            >
+              <input
+                id="watchlist-min-year"
+                className={prioritizeMin ? 'year-thumb-priority' : undefined}
+                type="range"
+                name="MinYear"
+                min={oldestYear}
+                max={currentYear}
+                step={1}
+                disabled={!yearSpan}
+                value={selectedMinYear}
+                onChange={(event) => {
+                  const year = Number(event.target.value);
+                  setFilters((previous) => ({
+                    ...previous,
+                    yearRange: {
+                      ...previous.yearRange,
+                      min:
+                        year === oldestYear
+                          ? null
+                          : Math.min(year, selectedMaxYear),
+                    },
+                  }));
+                }}
+              />
+              <input
+                id="watchlist-max-year"
+                type="range"
+                name="MaxYear"
+                min={oldestYear}
+                max={currentYear}
+                step={1}
+                disabled={!yearSpan}
+                value={selectedMaxYear}
+                onChange={(event) => {
+                  const year = Number(event.target.value);
+                  setFilters((previous) => ({
+                    ...previous,
+                    yearRange: {
+                      ...previous.yearRange,
+                      max:
+                        year === currentYear
+                          ? null
+                          : Math.max(year, selectedMinYear),
+                    },
+                  }));
+                }}
+              />
+            </div>
+            <div className="year-labels">
+              <label htmlFor="watchlist-min-year">
+                From <span aria-hidden="true">{selectedMinYear}</span>
+                <span className="sr-only"> year</span>
+              </label>
+              <label htmlFor="watchlist-max-year">
+                To <span aria-hidden="true">{selectedMaxYear}</span>
+                <span className="sr-only"> year</span>
+              </label>
+            </div>
+          </fieldset>
+          <button type="button" className="reset-filters" onClick={onReset}>
             Reset filters
           </button>
-          <p>
-            {selectedMinYear} - {selectedMaxYear}
-          </p>
         </div>
       </div>
-    </>
+    </div>
   );
 }

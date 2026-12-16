@@ -1,22 +1,44 @@
 import DialogCloseButton from './DialogCloseButton';
+import { categoryLabels, statusLabels } from '../lib/entryLabels';
 
 export default function EntryDetails({ entry, onEdit, onRemove, onCancel }) {
   return (
-    <section>
-      {entry.image && <img src={entry.image} alt="" />}
-      <h3 id="entry-details-title">{entry.title}</h3>
-      <p>Year: {entry.year}</p>
-      <p>My rating: {entry.myRating ?? 'Unrated'}</p>
-      <p>Status: {entry.myStatus}</p>
-      <h4>Synopsis</h4>
-      <p>{entry.synopsis || 'No synopsis available.'}</p>
-      <button type="button" onClick={onEdit}>
-        Edit
-      </button>
-      <button type="button" onClick={onRemove}>
-        Remove
-      </button>
+    <section className="entry-details">
       <DialogCloseButton onClose={onCancel} />
+      <div className="detail-summary">
+        {entry.image && (
+          <img className="dialog-cover" src={entry.image} alt="" />
+        )}
+        <dl className="detail-info">
+          <div>
+            <dt>My rating</dt>
+            <dd>{entry.myRating?.toFixed(2) ?? 'Unrated'}</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>{statusLabels[entry.myStatus] ?? 'Unknown'}</dd>
+          </div>
+          <div>
+            <dt>Year</dt>
+            <dd>{entry.year ?? 'Unknown'}</dd>
+          </div>
+          <div>
+            <dt>Category</dt>
+            <dd>{categoryLabels[entry.category] ?? 'Unknown'}</dd>
+          </div>
+        </dl>
+      </div>
+      <h2 id="entry-details-title">{entry.title}</h2>
+      <div className="dialog-actions">
+        <button type="button" onClick={onEdit}>
+          Edit
+        </button>
+        <button type="button" className="text-danger" onClick={onRemove}>
+          Remove
+        </button>
+      </div>
+      <h3>Synopsis</h3>
+      <p className="synopsis">{entry.synopsis || 'No synopsis available.'}</p>
     </section>
   );
 }

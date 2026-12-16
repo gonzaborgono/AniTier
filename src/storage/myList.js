@@ -10,10 +10,12 @@ export function parseList(raw) {
   if (
     !entries.every(
       (entry) =>
-        Number.isSafeInteger(entry?.id) && typeof entry.title === 'string',
+        Number.isSafeInteger(entry?.id) &&
+        typeof entry.title === 'string' &&
+        entry.title.trim().length > 0,
     )
   ) {
-    throw new Error('Each entry must have an integer ID and a title');
+    throw new Error('Each entry must have an integer ID and a non-empty title');
   }
 
   if (new Set(entries.map((entry) => entry.id)).size !== entries.length) {
@@ -22,6 +24,7 @@ export function parseList(raw) {
 
   return entries.map((entry) => ({
     ...entry,
+    title: entry.title.trim(),
     category:
       entry.category === 'anime' || entry.category === 'manga'
         ? entry.category
@@ -31,7 +34,7 @@ export function parseList(raw) {
       Number.isFinite(entry.myRating) &&
       entry.myRating >= 1 &&
       entry.myRating <= 10
-        ? entry.myRating
+        ? Number(entry.myRating.toFixed(2))
         : null,
     image: typeof entry.image === 'string' ? entry.image.trim() || null : null,
     year: Number.isInteger(entry.year) ? entry.year : null,
