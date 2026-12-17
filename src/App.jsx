@@ -10,6 +10,8 @@ import Ranking from './components/Ranking';
 import Home from './components/Home';
 import DialogCloseButton from './components/DialogCloseButton';
 import DismissibleDialog from './components/DismissibleDialog';
+import SignInForm from './components/SignInForm';
+import { supabase } from './api/supabase';
 
 const currentYear = new Date().getFullYear();
 
@@ -81,6 +83,8 @@ export default function App() {
   const [confirmation, setConfirmation] = useState(null);
   const [toast, setToast] = useState(null);
   const [searchMediaType, setSearchMediaType] = useState('ANIME');
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
 
   const importInputRef = useRef(null);
   const detailsDialogRef = useRef(null);
@@ -140,6 +144,15 @@ export default function App() {
 
     editDialogRef.current?.showModal();
   }, [editingId]);
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthReady(true);
+    });
+
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   function updateMyList(update) {
     setListState((previous) => {
@@ -291,6 +304,14 @@ export default function App() {
     [activeView, myList, filters],
   );
 
+  async function handleSignOut() {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+
+    if (error) {
+      setToast({ message: 'Could not confirm sign-out with Supabase.' });
+    }
+  }
+
   return (
     <>
       <header className="site-header">
@@ -321,6 +342,17 @@ export default function App() {
         </div>
       </header>
       <main className="site-main">
+        {authReady &&
+          (session ? (
+            <div>
+              <p>Signed in as {session.user.email}</p>
+              <button type="button" onClick={handleSignOut}>
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <SignInForm />
+          ))}
         {watchlist && (
           <section className="watchlist">
             <h1>My List</h1>
