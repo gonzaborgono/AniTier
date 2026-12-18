@@ -38,3 +38,15 @@ export function rankEntries(entries) {
 export function tierFor(rating) {
   return tiers.find((tier) => rating >= tier.minRating).label;
 }
+
+export function summarizeEntries(entries) {
+  const rated = entries.filter((entry) => Number.isFinite(entry.myRating) && entry.myRating >= 1 && entry.myRating <= 10);
+  return {
+    total: entries.length,
+    anime: entries.filter((entry) => entry.category === 'anime').length,
+    manga: entries.filter((entry) => entry.category === 'manga').length,
+    average: rated.length ? rated.reduce((sum, entry) => sum + entry.myRating, 0) / rated.length : null,
+    finished: entries.filter((entry) => entry.myStatus === 'finished').length,
+    inProgress: entries.filter((entry) => entry.myStatus === 'in_progress').length,
+  };
+}

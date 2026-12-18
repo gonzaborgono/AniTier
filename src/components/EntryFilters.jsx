@@ -28,21 +28,23 @@ export default function EntryFilters({ category, status, onChange }) {
           ))}
         </div>
       </fieldset>
-      <fieldset className="entry-filter-group">
-        <legend>Status</legend>
-        <div className="toggle-group">
-          {statusOptions.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={status === value}
-              onClick={() => onChange({ status: value })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {status !== undefined && (
+        <fieldset className="entry-filter-group">
+          <legend>Status</legend>
+          <div className="toggle-group">
+            {statusOptions.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={status === value}
+                onClick={() => onChange({ status: value })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
     </>
   );
 }

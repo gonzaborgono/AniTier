@@ -7,7 +7,7 @@ export default function SearchResult({ result, alreadySaved, onSelect }) {
       onClick={onSelect}
     >
       {result.image ? (
-        <img src={result.image} alt="" />
+        <img className="search-result-cover" src={result.image} alt="" />
       ) : (
         <span
           className="search-result-cover cover-missing"

@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
-import { searchAniList } from '../api/anilist';
+import { useEffect, useMemo, useState } from 'react';
+
+import { searchAccountCatalog } from '../api/accountList.js';
 import EntryEditor from './EntryEditor';
 import SearchResult from './SearchResult';
 
@@ -8,15 +9,17 @@ export default function SearchPanel({
   inputRef,
   savedEntries,
   onAdd,
-  mediaType,
-  setMediaType,
+  saving,
 }) {
+  const [mediaType, setMediaType] = useState('ANIME');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searchError, setSearchError] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedResult, setSelectedResult] = useState(null);
   const [addedTitle, setAddedTitle] = useState(null);
+  const [addError, setAddError] = useState('');
+
   const savedIds = useMemo(
     () => new Set(savedEntries.map((entry) => entry.id)),
     [savedEntries],
@@ -33,6 +36,7 @@ export default function SearchPanel({
     function resetEditor() {
       setSelectedResult(null);
       setAddedTitle(null);
+      setAddError('');
     }
 
     dialog.addEventListener('close', resetEditor);
@@ -50,7 +54,7 @@ export default function SearchPanel({
       setSearchError('');
 
       try {
-        const rows = await searchAniList(text, mediaType, controller.signal);
+        const rows = await searchAccountCatalog(text, mediaType, controller.signal);
         if (!controller.signal.aborted) setResults(rows);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -68,15 +72,27 @@ export default function SearchPanel({
     };
   }, [query, mediaType]);
 
-  function handleSave(rating, status) {
-    onAdd(selection, rating, status);
+  useEffect(() => {
+    if (addedTitle && !saving && dialogRef.current?.open) inputRef.current?.focus();
+  }, [addedTitle, saving, dialogRef, inputRef]);
+
+  async function handleSave(rating, status) {
+    if (!selection || saving) return;
+
+    setAddError('');
+
+    try {
+      await onAdd(selection, rating, status);
+    } catch {
+      setAddError('Could not add this title. Please try again.');
+      return;
+    }
     setAddedTitle(selection.title);
     setSelectedResult(null);
     setQuery('');
     setResults(null);
     setSearchError('');
     setDropdownOpen(false);
-    inputRef.current?.focus();
   }
 
   return (
@@ -93,6 +109,7 @@ export default function SearchPanel({
           name="mediaType"
           aria-label="Media type"
           value={mediaType}
+          disabled={saving}
           onChange={(event) => {
             setMediaType(event.target.value);
             setResults(null);
@@ -114,6 +131,7 @@ export default function SearchPanel({
             type="text"
             autoComplete="off"
             value={query}
+            disabled={saving}
             onFocus={() => setDropdownOpen(true)}
             onClick={() => setDropdownOpen(true)}
             onChange={(event) => {
@@ -151,6 +169,7 @@ export default function SearchPanel({
                           alreadySaved={alreadySaved}
                           onSelect={() => {
                             setSelectedResult(result);
+                            setAddError('');
                             setDropdownOpen(false);
                           }}
                         />
@@ -179,6 +198,8 @@ export default function SearchPanel({
           key={selection.id}
           entry={selection}
           isAdding
+          saving={saving}
+          error={addError}
           onSave={handleSave}
         />
       ) : (

@@ -1,24 +1,21 @@
-export default function Home({ entries }) {
-  const ratings = entries
-    .map((entry) => entry.myRating)
-    .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 10);
+import { summarizeEntries } from '../lib/listStats';
 
-  const total = ratings.reduce((sum, rating) => sum + rating, 0);
-  const averageRating = ratings.length === 0 ? null : total / ratings.length;
-  const stats = [
-    ['Total', entries.length],
-    ['Anime', entries.filter((entry) => entry.category === 'anime').length],
-    ['Manga', entries.filter((entry) => entry.category === 'manga').length],
-    ['Average rating', averageRating?.toFixed(2) ?? '—'],
-    [
-      'Finished',
-      entries.filter((entry) => entry.myStatus === 'finished').length,
-    ],
-    [
-      'In progress',
-      entries.filter((entry) => entry.myStatus === 'in_progress').length,
-    ],
+export function Statistics({ stats }) {
+  const values = [
+    ['Total', stats.total], ['Anime', stats.anime], ['Manga', stats.manga],
+    ['Average rating', stats.average == null ? '—' : Number(stats.average).toFixed(2)],
+    ['Finished', stats.finished], ['In progress', stats.inProgress],
   ];
+  return (
+    <dl className="stats-grid">
+      {values.map(([label, value]) => (
+        <div className="stat-card" key={label}><dt>{label}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+export default function Home({ entries }) {
 
   return (
     <section className="home">
@@ -36,14 +33,7 @@ export default function Home({ entries }) {
           stats here.
         </p>
       ) : (
-        <dl className="stats-grid">
-          {stats.map(([label, value]) => (
-            <div className="stat-card" key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Statistics stats={summarizeEntries(entries)} />
       )}
       <section className="home-guide" aria-labelledby="home-guide-title">
         <h2 id="home-guide-title">How it works</h2>
@@ -53,7 +43,7 @@ export default function Home({ entries }) {
               <a href="#list">My List</a>
             </h3>
             <p>
-              Search AniList for anime and manga. Add a title with a status and
+              Search the catalog for anime and manga. Add a title with a status and
               an optional rating.
             </p>
           </li>

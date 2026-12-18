@@ -8,7 +8,7 @@ export default function TierList({ entries, onDetails }) {
   const visibleRows = useMemo(() => {
     const groups = new Map(tiers.map((tier) => [tier.label, []]));
     for (const entry of entries) {
-      groups.get(tierFor(entry.myRating)).push(entry);
+      groups.get(tierFor(entry.rating)).push(entry);
     }
 
     const rows = tiers.map((tier, index) => ({
@@ -58,7 +58,8 @@ export default function TierList({ entries, onDetails }) {
     const above = top >= 48;
     setPreview({
       title: entry.title,
-      rating: entry.myRating.toFixed(2),
+      rating: entry.rating.toFixed(2),
+      voteCount: entry.voteCount,
       center: left + width / 2,
       top: above ? top - 6 : bottom + 6,
       above,
@@ -82,7 +83,7 @@ export default function TierList({ entries, onDetails }) {
                   <button
                     type="button"
                     className="tier-item"
-                    aria-label={`View details for ${entry.title}, rated ${entry.myRating.toFixed(2)} out of 10`}
+                    aria-label={`View details for ${entry.title}, rated ${entry.rating.toFixed(2)} out of 10${entry.voteCount === undefined ? '' : `, ${entry.voteCount} votes`}`}
                     onMouseEnter={(event) => showPreview(event, entry)}
                     onMouseLeave={(event) => {
                       if (!event.currentTarget.matches(':focus-visible'))
@@ -125,6 +126,9 @@ export default function TierList({ entries, onDetails }) {
           <span className="tier-tooltip-title">{preview.title}</span>
           <span>—</span>
           <strong>{preview.rating}</strong>
+          {preview.voteCount !== undefined && (
+            <span>({preview.voteCount} votes)</span>
+          )}
         </div>
       )}
     </section>

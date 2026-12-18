@@ -13,19 +13,23 @@ function clickedBackdrop(event) {
   );
 }
 
-export default function DismissibleDialog(props) {
+export default function DismissibleDialog({ dismissible = true, ...props }) {
   const pressedBackdrop = useRef(false);
 
   return (
     <dialog
       {...props}
-      closedby="any"
+      closedby={dismissible ? 'any' : 'none'}
+      onCancel={(event) => {
+        if (!dismissible) event.preventDefault();
+      }}
       onPointerDown={(event) => {
         pressedBackdrop.current = clickedBackdrop(event);
       }}
       onClick={(event) => {
         const dialog = event.currentTarget;
         if (
+          dismissible &&
           !('closedBy' in dialog) &&
           pressedBackdrop.current &&
           clickedBackdrop(event)

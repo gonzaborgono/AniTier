@@ -1,10 +1,10 @@
 import { rankEntries } from '../lib/listStats';
 import EntryFilters from './EntryFilters';
 import { useMemo, useRef, useState } from 'react';
+import RankingList from './RankingList';
 import TierList from './TierList';
 import DialogCloseButton from './DialogCloseButton';
 import DismissibleDialog from './DismissibleDialog';
-import { categoryLabels, statusLabels } from '../lib/entryLabels';
 
 export default function Ranking({
   entries,
@@ -18,6 +18,8 @@ export default function Ranking({
   const tenOrderDialogRef = useRef(null);
   const [orderOpen, setOrderOpen] = useState(false);
   const [tenDrag, setTenDrag] = useState(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderError, setOrderError] = useState('');
 
   const rankedEntries = useMemo(() => rankEntries(entries), [entries]);
 
@@ -30,18 +32,25 @@ export default function Ranking({
 
   const visibleEntries = useMemo(
     () =>
-      rankedEntries.filter(
-        (entry) =>
-          (rankingFilters.status === 'all' ||
-            entry.myStatus === rankingFilters.status) &&
-          (rankingFilters.category === 'all' ||
-            entry.category === rankingFilters.category),
-      ),
+      rankedEntries
+        .filter(
+          (entry) =>
+            (rankingFilters.status === 'all' ||
+              entry.myStatus === rankingFilters.status) &&
+            (rankingFilters.category === 'all' ||
+              entry.category === rankingFilters.category),
+        )
+        .map((entry, index) => ({
+          ...entry,
+          rating: entry.myRating,
+          position: index + 1,
+        })),
     [rankedEntries, rankingFilters],
   );
 
-  function moveTen(index, nextIndex) {
+  async function moveTen(index, nextIndex) {
     if (
+      savingOrder ||
       index < 0 ||
       index === nextIndex ||
       nextIndex < 0 ||
@@ -53,7 +62,15 @@ export default function Ranking({
     const [movedId] = ids.splice(index, 1);
     ids.splice(nextIndex, 0, movedId);
 
-    onReorderTens(ids);
+    setSavingOrder(true);
+    setOrderError('');
+    try {
+      await onReorderTens(ids);
+    } catch {
+      setOrderError('Could not save the order. Please try again.');
+    } finally {
+      setSavingOrder(false);
+    }
   }
 
   return (
@@ -102,27 +119,33 @@ export default function Ranking({
 
       <DismissibleDialog
         ref={tenOrderDialogRef}
+        dismissible={!savingOrder}
         onClose={() => {
           setOrderOpen(false);
           setTenDrag(null);
+          setOrderError('');
         }}
         className="details-dialog order-dialog"
         aria-labelledby="ten-order-title"
         aria-describedby="ten-order-hint"
       >
-        <DialogCloseButton onClose={() => tenOrderDialogRef.current?.close()} />
+        <DialogCloseButton
+          onClose={() => tenOrderDialogRef.current?.close()}
+          disabled={savingOrder}
+        />
         <h2 id="ten-order-title">
           Order my 10s <span aria-hidden="true">⭐</span>
         </h2>
         <p className="order-hint" id="ten-order-hint">
           The first title here ranks highest among your 10s.
         </p>
+        {orderError && <p role="alert">{orderError}</p>}
         {orderOpen && (
           <ol className="order-list">
             {ranked10Entries.map((entry, index) => (
               <li
                 key={entry.id}
-                draggable
+                draggable={!savingOrder}
                 data-dragging={draggedTenIndex === index || undefined}
                 data-drop-before={
                   (tenDrag?.target === index && index < draggedTenIndex) ||
@@ -174,7 +197,7 @@ export default function Ranking({
                 <div className="order-actions">
                   <button
                     type="button"
-                    disabled={index === 0}
+                    disabled={savingOrder || index === 0}
                     onClick={() => moveTen(index, index - 1)}
                     aria-label={`Move ${entry.title} up`}
                   >
@@ -182,7 +205,7 @@ export default function Ranking({
                   </button>
                   <button
                     type="button"
-                    disabled={index === ranked10Entries.length - 1}
+                    disabled={savingOrder || index === ranked10Entries.length - 1}
                     onClick={() => moveTen(index, index + 1)}
                     aria-label={`Move ${entry.title} down`}
                   >
@@ -200,55 +223,7 @@ export default function Ranking({
       ) : visibleEntries.length === 0 ? (
         <p className="empty-state">No titles match these filters.</p>
       ) : view === 'list' ? (
-        <ol className="ranking-list">
-          {visibleEntries.map((entry, index) => (
-            <li className="ranking-row" key={entry.id}>
-              <span className="ranking-position" aria-hidden="true">
-                {index + 1}
-              </span>
-              <div className="ranking-main">
-                {entry.image ? (
-                  <img
-                    className="ranking-cover"
-                    src={entry.image}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span
-                    className="ranking-cover cover-missing"
-                    aria-hidden="true"
-                  />
-                )}
-                <button
-                  className="ranking-entry"
-                  type="button"
-                  aria-label={`View details for ${entry.title}`}
-                  onClick={() => onDetails(entry.id)}
-                >
-                  <span className="ranking-title">{entry.title}</span>
-                </button>
-                <span className="ranking-meta">
-                  {[
-                    categoryLabels[entry.category],
-                    statusLabels[entry.myStatus],
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  {entry.year != null && (
-                    <span className="ranking-meta-year"> · {entry.year}</span>
-                  )}
-                </span>
-              </div>
-              <span className="ranking-year">Year: {entry.year ?? '—'}</span>
-              <p className="ranking-rating">
-                <span aria-hidden="true">⭐</span>
-                {entry.myRating.toFixed(2)}
-              </p>
-            </li>
-          ))}
-        </ol>
+        <RankingList entries={visibleEntries} onDetails={onDetails} />
       ) : (
         <TierList entries={visibleEntries} onDetails={onDetails} />
       )}

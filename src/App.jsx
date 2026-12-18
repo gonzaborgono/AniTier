@@ -1,90 +1,223 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import WatchlistCard from './components/WatchlistCard';
-import SearchPanel from './components/SearchPanel';
-import EntryEditor from './components/EntryEditor';
-import EntryDetails from './components/EntryDetails';
-import { readMyList, writeMyList, parseList } from './storage/myList';
-import WatchListControls from './components/WatchlistControls';
-import sortWatchlist from './lib/sortWatchlist';
-import Ranking from './components/Ranking';
-import Home from './components/Home';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  addAccountEntry,
+  clearAccountList,
+  importAccountEntries,
+  readAccountList,
+  readBackupCatalog,
+  removeAccountEntry,
+  saveAccountEntry,
+  saveAccountTenOrder,
+} from './api/accountList.js';
+import { invalidateCommunityRanking } from './api/community.js';
+import { supabase } from './api/supabase.js';
+import { deleteOwnAccount, readProfile } from './api/social.js';
+import AuthForm from './components/AuthForm';
+import Avatar from './components/Avatar';
+import CatalogRequests from './components/CatalogRequests';
+import Community from './components/Community';
 import DialogCloseButton from './components/DialogCloseButton';
 import DismissibleDialog from './components/DismissibleDialog';
-import SignInForm from './components/SignInForm';
-import { supabase } from './api/supabase';
+import EntryDetails from './components/EntryDetails';
+import EntryEditor from './components/EntryEditor';
+import Home from './components/Home';
+import Friends from './components/Friends';
+import Ranking from './components/Ranking';
+import SearchPanel from './components/SearchPanel';
+import SiteHeader from './components/SiteHeader';
+import WatchlistCard from './components/WatchlistCard';
+import WatchListControls from './components/WatchlistControls';
+import { defaultCommunityFilters } from './lib/communityRanking.js';
+import {
+  initialNavigation,
+  isCommunityView,
+  isProfileView,
+  readViewFromHash,
+  rememberView,
+} from './lib/siteViews.js';
+import {
+  downloadWatchlist,
+  matchWatchlistBackup,
+  mergeWatchlistBackup,
+  parseWatchlistBackup,
+} from './lib/watchlistBackup.js';
+import { getWatchlistView } from './lib/watchlistView.js';
+import { isRecoveryRedirect } from './lib/auth.js';
 
 const currentYear = new Date().getFullYear();
-
+const ProfilePage = lazy(() => import('./components/ProfilePage'));
+const PasswordRecovery = lazy(() => import('./components/PasswordRecovery'));
 const defaultFilters = {
   title: '',
   status: 'all',
   category: 'all',
   yearRange: { min: null, max: null },
-  sortOrder: 'newest_added',
+  sortOrder: 'title-az',
 };
 
-function readViewFromHash() {
-  const view = window.location.hash.slice(1);
-
-  return ['home', 'list', 'ranking'].includes(view) ? view : 'list';
-}
-
-function getWatchlistView(entries, filters) {
-  const oldestYear = entries.reduce(
-    (oldest, { year }) =>
-      Number.isInteger(year) ? Math.min(oldest, year) : oldest,
-    currentYear,
-  );
-  const selectedMinYear = Math.max(
-    oldestYear,
-    filters.yearRange.min ?? oldestYear,
-  );
-  const selectedMaxYear = Math.max(
-    selectedMinYear,
-    filters.yearRange.max ?? currentYear,
-  );
-  const fullYearRange =
-    selectedMinYear === oldestYear && selectedMaxYear === currentYear;
-  const title = filters.title.trim().toLowerCase();
-
-  const visibleEntries = entries.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(title) &&
-      (filters.status === 'all' || entry.myStatus === filters.status) &&
-      (filters.category === 'all' || entry.category === filters.category) &&
-      (fullYearRange ||
-        (Number.isInteger(entry.year) &&
-          entry.year >= selectedMinYear &&
-          entry.year <= selectedMaxYear)),
-  );
-
-  return {
-    years: { oldestYear, currentYear, selectedMinYear, selectedMaxYear },
-    sortedEntries: sortWatchlist(visibleEntries, filters.sortOrder),
-  };
-}
-
 export default function App() {
-  const [listState, setListState] = useState(() => ({
-    ...readMyList(),
-    dirty: false,
-  }));
-  const [storageError, setStorageError] = useState(listState.error);
-  const { entries: myList, dirty } = listState;
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [recovering, setRecovering] = useState(isRecoveryRedirect);
+  const [recoveryUserId, setRecoveryUserId] = useState(() => sessionStorage.getItem('anitier-recovery-user'));
+  const [navigation, setNavigation] = useState(initialNavigation);
+  const [communityFilters, setCommunityFilters] = useState(defaultCommunityFilters);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      setSession(nextSession);
+      if (event === 'PASSWORD_RECOVERY' && nextSession) {
+        setRecovering(true);
+        setRecoveryUserId(nextSession.user.id);
+        sessionStorage.setItem('anitier-recovery-user', nextSession.user.id);
+        const url = new URL(window.location.href);
+        url.searchParams.set('recovery', '1');
+        window.history.replaceState(null, '', url);
+      } else if (event === 'SIGNED_OUT') {
+        setRecoveryUserId(null);
+        sessionStorage.removeItem('anitier-recovery-user');
+      }
+      setAuthReady(true);
+    });
+
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    function handleHashChange() {
+      const view = readViewFromHash();
+      setNavigation((previous) => rememberView(previous, view));
+    }
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  if (!authReady) return <p role="status">Checking your session…</p>;
+
+  const recoverySession = session?.user.id === recoveryUserId ? session : null;
+
+  async function finishRecovery(success) {
+    if (recoverySession) {
+      await supabase.auth.signOut({ scope: 'local' });
+      setSession(null);
+    }
+    setRecoveryUserId(null);
+    sessionStorage.removeItem('anitier-recovery-user');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('recovery');
+    url.hash = '';
+    window.history.replaceState(null, '', url);
+    setRecovering(false);
+    if (success) setToast({ message: 'Password updated. Log in with your new password.' });
+  }
+
+  return (
+    <>
+      {recovering ? <Suspense fallback={<p role="status">Loading password reset…</p>}>
+        <PasswordRecovery session={recoverySession} onSuccess={() => finishRecovery(true)} onCancel={() => finishRecovery(false)} />
+      </Suspense> : !session ? <SignedOut
+        navigation={navigation}
+        communityFilters={communityFilters}
+        setCommunityFilters={setCommunityFilters}
+      /> : <Library
+        key={session.user.id}
+        user={session.user}
+        navigation={navigation}
+        communityFilters={communityFilters}
+        setCommunityFilters={setCommunityFilters}
+        setToast={setToast}
+        onSessionEnded={() => setSession(null)}
+      />}
+      <div role="status">{toast && <p className="toast">{toast.message}</p>}</div>
+    </>
+  );
+}
+
+function SignedOut({ navigation, communityFilters, setCommunityFilters }) {
+  const { activeView } = navigation;
+  const [authOpen, setAuthOpen] = useState(false);
+  const authDialogRef = useRef(null);
+
+  useEffect(() => {
+    if (authOpen && !authDialogRef.current.open) {
+      authDialogRef.current.showModal();
+    }
+  }, [authOpen]);
+
+  return (
+    <>
+      <SiteHeader navigation={navigation} signedIn={false}>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => setAuthOpen(true)}
+        >
+          Log in
+        </button>
+      </SiteHeader>
+      {isCommunityView(activeView) ? (
+        <main className="site-main">
+          <Community
+            view={activeView}
+            filters={communityFilters}
+            setFilters={setCommunityFilters}
+          />
+        </main>
+      ) : (
+        <main className="site-main signed-out">
+          <h1>Build your anime and manga tier list</h1>
+          <p>{activeView === 'requests' ? 'Log in to request new titles.' : 'Log in or create an account to start rating titles.'}</p>
+          <button className="primary-button" type="button" onClick={() => setAuthOpen(true)}>Log in</button>
+        </main>
+      )}
+      <footer className="site-footer">© {currentYear} AniTier</footer>
+      {authOpen && (
+        <DismissibleDialog
+          ref={authDialogRef}
+          className="details-dialog auth-dialog"
+          aria-labelledby="auth-title"
+          onClose={() => setAuthOpen(false)}
+        >
+          <AuthForm />
+          <DialogCloseButton onClose={() => authDialogRef.current.close()} />
+        </DismissibleDialog>
+      )}
+    </>
+  );
+}
+
+function Library({ user, navigation, communityFilters, setCommunityFilters, setToast, onSessionEnded }) {
+  const { activeView } = navigation;
+  const userId = user.id;
+  const [profile, setProfile] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const [myList, setMyList] = useState(null);
+  const [listError, setListError] = useState('');
   const [filters, setFilters] = useState(defaultFilters);
   const [rankingFilters, setRankingFilters] = useState({
     category: 'all',
     status: 'all',
   });
   const [rankingView, setRankingView] = useState('list');
-  const [activeView, setActiveView] = useState(readViewFromHash);
   const [editingId, setEditingId] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
-  const [toast, setToast] = useState(null);
-  const [searchMediaType, setSearchMediaType] = useState('ANIME');
-  const [session, setSession] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [confirmationText, setConfirmationText] = useState('');
+  const [savingAdd, setSavingAdd] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [preparingImport, setPreparingImport] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmationError, setConfirmationError] = useState('');
 
   const importInputRef = useRef(null);
   const detailsDialogRef = useRef(null);
@@ -94,34 +227,30 @@ export default function App() {
   const searchInputRef = useRef(null);
 
   useEffect(() => {
-    if (!dirty) return;
+    const controller = new AbortController();
 
-    try {
-      writeMyList(myList);
-      queueMicrotask(() => setStorageError(''));
-    } catch (error) {
-      console.error(error);
-      queueMicrotask(() =>
-        setStorageError('Could not save your latest changes.'),
-      );
-    }
-  }, [myList, dirty]);
-
-  useEffect(() => {
-    function handleHashChange() {
-      setActiveView(readViewFromHash());
+    async function loadEntries() {
+      try {
+        const entries = await readAccountList(userId, controller.signal);
+        if (!controller.signal.aborted) setMyList(entries);
+      } catch {
+        if (!controller.signal.aborted) {
+          setListError('Could not load your watchlist. Reload the page to try again.');
+        }
+      }
     }
 
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-
-    const timer = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+    loadEntries();
+    readProfile(userId, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setProfile(result);
+      },
+      () => {
+        if (!controller.signal.aborted) setProfileError('Could not load your profile. Reload the page to try again.');
+      },
+    );
+    return () => controller.abort();
+  }, [userId]);
 
   useEffect(() => {
     if (!confirmation) return;
@@ -145,32 +274,15 @@ export default function App() {
     editDialogRef.current?.showModal();
   }, [editingId]);
 
-  useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthReady(true);
-    });
-
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  function updateMyList(update) {
-    setListState((previous) => {
-      const entries = update(previous.entries);
-      return entries === previous.entries
-        ? previous
-        : { ...previous, entries, dirty: true };
-    });
-  }
-
-  function handleAdd(result, rating, status) {
-    const entry = { ...result, myRating: rating, myStatus: status };
-
-    updateMyList((previousList) =>
-      previousList.some((savedEntry) => savedEntry.id === entry.id)
-        ? previousList
-        : [...previousList, entry],
-    );
+  async function handleAdd(result, rating, status) {
+    setSavingAdd(true);
+    try {
+      const entry = await addAccountEntry(userId, result.id, rating, status);
+      setMyList((entries) => [...entries, entry]);
+      invalidateCommunityRanking();
+    } finally {
+      setSavingAdd(false);
+    }
   }
 
   function openAddSearch() {
@@ -179,37 +291,64 @@ export default function App() {
   }
 
   function handleEdit(id) {
+    if (preparingImport) return;
+    setEditError('');
     setEditingId(id);
     detailsDialogRef.current?.close();
   }
 
-  function handleSave(id, rating, status) {
-    updateMyList((previousList) =>
-      previousList.map((entry) => {
-        if (id === entry.id) {
-          const updated = { ...entry, myRating: rating, myStatus: status };
+  async function handleSave(id, rating, status) {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    setEditError('');
 
-          if (rating !== 10) delete updated.tiebreakerOrder;
-
-          return updated;
-        }
-        return entry;
-      }),
-    );
-
-    setToast({ message: 'Changes saved.' });
-
-    editDialogRef.current?.close();
+    try {
+      const changes = await saveAccountEntry(userId, id, rating, status);
+      invalidateCommunityRanking();
+      setMyList((entries) =>
+        entries.map((entry) =>
+          entry.id === id ? { ...entry, ...changes } : entry,
+        ),
+      );
+      setToast({ message: 'Changes saved.' });
+      editDialogRef.current?.close();
+    } catch {
+      setEditError('Could not save your changes. Please try again.');
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
-  function handleConfirmAction() {
-    if (!confirmation) return;
+  async function handleReorderTens(ids) {
+    await saveAccountTenOrder(ids);
 
-    confirmDialogRef.current?.close();
-    confirmation.onConfirm();
+    const positions = new Map(ids.map((id, index) => [id, index + 1]));
+    setMyList((entries) => entries.map((entry) => {
+      const position = positions.get(entry.id);
+      return entry.myRating === 10 && position !== undefined
+        ? { ...entry, tiebreakerOrder: position }
+        : entry;
+    }));
+  }
+
+  async function handleConfirmAction() {
+    if (!confirmation || confirming ||
+      (confirmation.requiredText && confirmationText !== confirmation.requiredText)) return;
+    setConfirming(true);
+    setConfirmationError('');
+
+    try {
+      await confirmation.onConfirm(confirmationText);
+      confirmDialogRef.current?.close();
+    } catch {
+      setConfirmationError('Could not save your changes. Please try again.');
+    } finally {
+      setConfirming(false);
+    }
   }
 
   function openRemoveDialog(id) {
+    if (preparingImport) return;
     const entry = myList.find((entry) => entry.id === id);
     if (!entry) return;
 
@@ -217,68 +356,53 @@ export default function App() {
       title: 'Remove from your list?',
       message: entry.title,
       confirmLabel: 'Remove',
-      onConfirm: () => {
+      onConfirm: async () => {
+        await removeAccountEntry(userId, id);
+        invalidateCommunityRanking();
+        setMyList((entries) => entries.filter((entry) => entry.id !== id));
         if (detailsId === id) detailsDialogRef.current?.close();
-
-        updateMyList((previousList) =>
-          previousList.filter((entry) => entry.id !== id),
-        );
-
         setToast({ message: `Removed "${entry.title}" from your list.` });
       },
     });
   }
 
-  function handleReorderTens(orderedIds) {
-    const positions = new Map(orderedIds.map((id, index) => [id, index + 1]));
-
-    updateMyList((previousList) =>
-      previousList.map((entry) => {
-        const position = positions.get(entry.id);
-
-        if (entry.myRating !== 10 || position === undefined) return entry;
-
-        return { ...entry, tiebreakerOrder: position };
-      }),
-    );
-  }
-
-  function handleExport() {
-    const json = JSON.stringify(myList, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'anitier-list.json';
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 1000);
-  }
-
   async function handleImport(event) {
     const input = event.currentTarget;
     const file = input.files[0];
-    if (!file) return;
-
     input.value = '';
+    if (!file || preparingImport) return;
+
+    setPreparingImport(true);
 
     try {
-      const raw = await file.text();
-      const entries = parseList(raw);
+      const backup = parseWatchlistBackup(await file.text());
+      const catalog = await readBackupCatalog();
+      const { entries, skipped } = matchWatchlistBackup(backup, catalog);
+
+      if (entries.length === 0) {
+        setToast({ message: 'No titles in this backup could be matched to the catalog.' });
+        return;
+      }
+
+      const skippedMessage = skipped.length
+        ? ` Skipped titles (${skipped.length}): ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', …' : ''}.`
+        : '';
 
       setConfirmation({
-        title: 'Replace your watchlist?',
-        message: `Your current list will be replaced with ${entries.length} entries.`,
+        title: 'Import watchlist backup?',
+        message: `${entries.length} titles will be added or updated. Your other titles will be kept.${skippedMessage}`,
         confirmLabel: 'Import',
-        onConfirm: () => {
-          updateMyList(() => entries);
-          setEditingId(null);
-          setDetailsId(null);
+        onConfirm: async () => {
+          await importAccountEntries(userId, entries);
+          invalidateCommunityRanking();
+          setMyList((previous) => mergeWatchlistBackup(previous, entries));
+          setToast({ message: `Imported ${entries.length} titles.${skippedMessage}` });
         },
       });
     } catch (error) {
-      window.alert(`Could not import the watchlist. ${error.message}`);
+      setToast({ message: `Could not read the backup. ${error.message}` });
+    } finally {
+      setPreparingImport(false);
     }
   }
 
@@ -287,72 +411,80 @@ export default function App() {
       title: 'Clear your watchlist?',
       message: 'This will remove every title from your list.',
       confirmLabel: 'Clear list',
-      onConfirm: () => {
-        updateMyList(() => []);
-        setEditingId(null);
-        setDetailsId(null);
+      onConfirm: async () => {
+        await clearAccountList(userId);
+        invalidateCommunityRanking();
+        setMyList([]);
         setToast({ message: 'Watchlist cleared.' });
       },
     });
   }
 
-  const editingEntry = myList.find((entry) => entry.id === editingId);
-  const detailsEntry = myList.find((entry) => entry.id === detailsId);
+  const editingEntry = myList?.find((entry) => entry.id === editingId);
+  const detailsEntry = myList?.find((entry) => entry.id === detailsId);
 
   const watchlist = useMemo(
-    () => (activeView === 'list' ? getWatchlistView(myList, filters) : null),
+    () =>
+      myList && activeView === 'list'
+        ? getWatchlistView(myList, filters, currentYear)
+        : null,
     [activeView, myList, filters],
   );
 
-  async function handleSignOut() {
-    const { error } = await supabase.auth.signOut({ scope: 'local' });
+  function openSignOutDialog() {
+    setConfirmation({
+      title: 'Sign out?',
+      message: 'You can sign in again to access your library.',
+      confirmLabel: 'Sign out',
+      primary: true,
+      onConfirm: async () => {
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+        onSessionEnded();
+        setToast({ message: 'Signed out.' });
+      },
+    });
+  }
 
-    if (error) {
-      setToast({ message: 'Could not confirm sign-out with Supabase.' });
-    }
+  function openDeleteAccountDialog() {
+    setConfirmation({
+      title: 'Delete your account?',
+      message: 'Your profile, avatar, library, ratings, requests and friendships will be permanently deleted.',
+      confirmLabel: 'Delete account',
+      requiredText: 'DELETE',
+      onConfirm: async (text) => {
+        await deleteOwnAccount(userId, text);
+        invalidateCommunityRanking();
+        await supabase.auth.signOut({ scope: 'local' });
+        onSessionEnded();
+        setToast({ message: 'Account deleted.' });
+      },
+    });
   }
 
   return (
     <>
-      <header className="site-header">
-        <div className="header-inner">
-          <a href="#home" className="site-logo">
-            AniTier
-          </a>
-          <nav className="site-nav" aria-label="My Library">
-            <a
-              href="#home"
-              aria-current={activeView === 'home' ? 'page' : undefined}
-            >
-              Home
-            </a>
-            <a
-              href="#ranking"
-              aria-current={activeView === 'ranking' ? 'page' : undefined}
-            >
-              Ranking
-            </a>
-            <a
-              href="#list"
-              aria-current={activeView === 'list' ? 'page' : undefined}
-            >
-              My List
-            </a>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader navigation={navigation} signedIn>
+        <a href="#profile" className="account-profile" aria-label="My profile" aria-current={isProfileView(activeView) ? 'location' : undefined}>
+          <Avatar profile={profile} />
+          <span className="account-name" title={profile?.username}>{profile?.username ?? 'Profile'}</span>
+        </a>
+      </SiteHeader>
       <main className="site-main">
-        {authReady &&
-          (session ? (
-            <div>
-              <p>Signed in as {session.user.email}</p>
-              <button type="button" onClick={handleSignOut}>
-                Sign out
-              </button>
-            </div>
-          ) : (
-            <SignInForm />
-          ))}
+        {['list', 'ranking', 'home'].includes(activeView) && (
+          <>
+            {listError && <p role="alert">{listError}</p>}
+            {myList === null && !listError && <p role="status">Loading your list…</p>}
+          </>
+        )}
+        {isCommunityView(activeView) && (
+          <Community
+            view={activeView}
+            filters={communityFilters}
+            setFilters={setCommunityFilters}
+            myList={myList}
+          />
+        )}
         {watchlist && (
           <section className="watchlist">
             <h1>My List</h1>
@@ -366,11 +498,12 @@ export default function App() {
               <div className="watchlist-actions">
                 <button
                   type="button"
+                  disabled={preparingImport}
                   onClick={() => importInputRef.current?.click()}
                 >
-                  Import
+                  {preparingImport ? 'Reading backup…' : 'Import'}
                 </button>
-                <button type="button" onClick={handleExport}>
+                <button type="button" onClick={() => downloadWatchlist(myList)}>
                   Export
                 </button>
                 <input
@@ -383,6 +516,7 @@ export default function App() {
                 <button
                   type="button"
                   className="text-danger"
+                  disabled={myList.length === 0 || preparingImport}
                   onClick={handleClearList}
                 >
                   Clear list
@@ -390,6 +524,7 @@ export default function App() {
                 <button
                   type="button"
                   className="primary-button"
+                  disabled={preparingImport}
                   onClick={openAddSearch}
                 >
                   + Add to my list
@@ -414,14 +549,9 @@ export default function App() {
                 ))}
               </ul>
             )}
-            {storageError && (
-              <p className="form-error" role="alert">
-                {storageError}
-              </p>
-            )}
           </section>
         )}
-        {activeView === 'ranking' && (
+        {myList && activeView === 'ranking' && (
           <Ranking
             entries={myList}
             onReorderTens={handleReorderTens}
@@ -432,24 +562,39 @@ export default function App() {
             setView={setRankingView}
           />
         )}
-        {activeView === 'home' && <Home entries={myList} />}
+        {myList && activeView === 'home' && <Home entries={myList} />}
+        {activeView === 'requests' && <CatalogRequests />}
+        {activeView === 'friends' && <Friends />}
+        {isProfileView(activeView) && activeView !== 'friends' && (
+          <Suspense fallback={<p role="status">Loading profile…</p>}><ProfilePage key={activeView}
+            user={user} profile={profile} entries={myList}
+            profileError={profileError}
+            onProfileChange={setProfile}
+            onToast={setToast}
+            onSignOut={openSignOutDialog}
+            onDeleteAccount={openDeleteAccountDialog}
+            targetId={activeView.startsWith('member/') ? activeView.slice(7) : null} /></Suspense>
+        )}
       </main>
       <footer className="site-footer">© {currentYear} AniTier</footer>
       <DismissibleDialog
         ref={addSearchDialogRef}
+        dismissible={!savingAdd}
         className="details-dialog search-dialog"
         aria-labelledby="add-search-title"
       >
         <h2 id="add-search-title">Add to my list</h2>
-        <SearchPanel
-          dialogRef={addSearchDialogRef}
-          inputRef={searchInputRef}
-          savedEntries={myList}
-          onAdd={handleAdd}
-          mediaType={searchMediaType}
-          setMediaType={setSearchMediaType}
-        />
+        {myList && (
+          <SearchPanel
+            dialogRef={addSearchDialogRef}
+            inputRef={searchInputRef}
+            savedEntries={myList}
+            onAdd={handleAdd}
+            saving={savingAdd}
+          />
+        )}
         <DialogCloseButton
+          disabled={savingAdd}
           onClose={() => addSearchDialogRef.current?.close()}
         />
       </DismissibleDialog>
@@ -470,6 +615,7 @@ export default function App() {
       </DismissibleDialog>
       <DismissibleDialog
         ref={editDialogRef}
+        dismissible={!savingEdit}
         onClose={() => setEditingId(null)}
         className="details-dialog"
         aria-labelledby="entry-editor-title"
@@ -478,6 +624,9 @@ export default function App() {
           <EntryEditor
             key={editingEntry.id}
             entry={editingEntry}
+            titleId="entry-editor-title"
+            saving={savingEdit}
+            error={editError}
             onCancel={() => editDialogRef.current?.close()}
             onSave={(rating, status) =>
               handleSave(editingEntry.id, rating, status)
@@ -487,7 +636,12 @@ export default function App() {
       </DismissibleDialog>
       <DismissibleDialog
         ref={confirmDialogRef}
-        onClose={() => setConfirmation(null)}
+        dismissible={!confirming}
+        onClose={() => {
+          setConfirmation(null);
+          setConfirmationError('');
+          setConfirmationText('');
+        }}
         className="details-dialog confirmation-dialog"
         aria-labelledby="confirmation-title"
         aria-describedby="confirmation-message"
@@ -496,27 +650,32 @@ export default function App() {
           <>
             <h3 id="confirmation-title">{confirmation.title}</h3>
             <p id="confirmation-message">{confirmation.message}</p>
+            {confirmation.requiredText && <label className="confirmation-input">
+              Type {confirmation.requiredText} to confirm
+              <input value={confirmationText} autoComplete="off" disabled={confirming}
+                onChange={(event) => setConfirmationText(event.target.value)} />
+            </label>}
+            {confirmationError && <p role="alert">{confirmationError}</p>}
             <div className="dialog-actions">
               <button
                 type="button"
+                disabled={confirming}
                 onClick={() => confirmDialogRef.current?.close()}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                className="danger-button"
+                className={confirmation.primary ? 'primary-button' : 'danger-button'}
+                disabled={confirming || Boolean(confirmation.requiredText && confirmationText !== confirmation.requiredText)}
                 onClick={handleConfirmAction}
               >
-                {confirmation.confirmLabel}
+                {confirming ? 'Working…' : confirmation.confirmLabel}
               </button>
             </div>
           </>
         )}
       </DismissibleDialog>
-      <div role="status">
-        {toast && <p className="toast">{toast.message}</p>}
-      </div>
     </>
   );
 }
