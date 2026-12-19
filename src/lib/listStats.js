@@ -11,7 +11,7 @@ export const tiers = [
 export function rankEntries(entries) {
   const ratedEntries = entries.filter(
     (entry) =>
-      Number.isFinite(entry.myRating) &&
+      entry.myStatus !== 'planning' && Number.isFinite(entry.myRating) &&
       entry.myRating >= 1 &&
       entry.myRating <= 10,
   );
@@ -40,13 +40,16 @@ export function tierFor(rating) {
 }
 
 export function summarizeEntries(entries) {
-  const rated = entries.filter((entry) => Number.isFinite(entry.myRating) && entry.myRating >= 1 && entry.myRating <= 10);
+  const rated = entries.filter((entry) => entry.myStatus !== 'planning' && Number.isFinite(entry.myRating) && entry.myRating >= 1 && entry.myRating <= 10);
   return {
     total: entries.length,
     anime: entries.filter((entry) => entry.category === 'anime').length,
     manga: entries.filter((entry) => entry.category === 'manga').length,
+    manhwa: entries.filter((entry) => entry.category === 'manhwa').length,
+    lightNovel: entries.filter((entry) => entry.category === 'light_novel').length,
     average: rated.length ? rated.reduce((sum, entry) => sum + entry.myRating, 0) / rated.length : null,
     finished: entries.filter((entry) => entry.myStatus === 'finished').length,
     inProgress: entries.filter((entry) => entry.myStatus === 'in_progress').length,
+    planning: entries.filter((entry) => entry.myStatus === 'planning').length,
   };
 }

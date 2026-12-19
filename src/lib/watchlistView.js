@@ -1,7 +1,15 @@
 function sortWatchlist(entries, sortOrder) {
   const sortedEntries = [...entries];
 
-  if (sortOrder === 'title-az') {
+  if (sortOrder === 'newest_added' || sortOrder === 'oldest_added') {
+    sortedEntries.sort((a, b) => {
+      const aDate = a.addedAt ? Date.parse(a.addedAt) : NaN;
+      const bDate = b.addedAt ? Date.parse(b.addedAt) : NaN;
+      if (Number.isFinite(aDate) !== Number.isFinite(bDate)) return Number.isFinite(aDate) ? -1 : 1;
+      if (Number.isFinite(aDate) && aDate !== bDate) return sortOrder === 'newest_added' ? bDate - aDate : aDate - bDate;
+      return a.title.localeCompare(b.title) || a.id - b.id;
+    });
+  } else if (sortOrder === 'title-az') {
     sortedEntries.sort((a, b) => a.title.localeCompare(b.title));
   } else if (sortOrder === 'title-za') {
     sortedEntries.sort((a, b) => b.title.localeCompare(a.title));
@@ -41,7 +49,7 @@ export function getWatchlistView(entries, filters, currentYear) {
 
   const visibleEntries = entries.filter(
     (entry) =>
-      entry.title.toLowerCase().includes(title) &&
+      [entry.title, ...(entry.alternativeTitles ?? [])].some((name) => name.toLowerCase().includes(title)) &&
       (filters.status === 'all' || entry.myStatus === filters.status) &&
       (filters.category === 'all' || entry.category === filters.category) &&
       (fullYearRange ||

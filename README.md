@@ -22,6 +22,9 @@ For a new Supabase project, run these SQL files in order in SQL Editor.
 2. [db/functions.sql](db/functions.sql) creates the functions and trigger used by the app.
 3. [db/social.sql](db/social.sql) adds profiles, avatars, friendships, requests, source links and the community ranking function.
 4. [db/catalog_admin.sql](db/catalog_admin.sql) creates the catalog administration functions and duplicate-prevention index.
+5. [db/catalog_operator.sql](db/catalog_operator.sql) adds the desktop catalog administrator access and transactional save functions.
+6. [db/library_features.sql](db/library_features.sql) adds Planning, date added, the additional catalog categories and extended profile statistics.
+7. [db/viewing_history.sql](db/viewing_history.sql) adds optional start and finish dates, rewatch counts, and history visibility for accepted friends.
 
 For an existing project created before profiles and friends, run `db/social.sql` followed by `db/catalog_admin.sql`. Both can be reapplied. Keep its stored catalog and user data in Supabase. Set these variables in `.env.local` using the values from the project's Connect dialog.
 
@@ -71,6 +74,26 @@ For JSON imports, each object needs a `title` and a `category` (`anime` or `mang
 
 The import returns the input title, media ID, and a result of `inserted`, `existing`, or `ambiguous`. Matching ignores capitalization and leading/trailing spaces and checks titles and aliases in the same category and compatible year. Different known years are allowed for distinct adaptations. Multiple possible matches are skipped for manual review. Existing records are preserved. Invalid entries abort the import so a corrected batch can be retried.
 
+### Desktop catalog administration
+
+The Python tool in [tools/catalog_admin](tools/catalog_admin) uses the same Supabase account and publishable connection settings as AniTier. Run `db/catalog_operator.sql` once after the other SQL setup files. Authorize your administrator's existing account from SQL Editor using its UUID from Authentication → Users.
+
+```sql
+insert into catalog_admin.operators (user_id)
+values ('YOUR-USER-UUID')
+on conflict do nothing;
+```
+
+The administrator allowlist is private. The RPC functions check it on every operation. No database password or elevated API key is needed.
+
+Run with Python 3.13 and uv from the project folder.
+
+```bash
+uv run --python 3.13 --with-requirements tools/catalog_admin/requirements.txt python tools/catalog_admin/app.py
+```
+
+On Windows, you can double-click [start.cmd](tools/catalog_admin/start.cmd). Log in with your AniTier account. Update downloads the catalog and requests. Search, sort, edit, import JSON, and review requests locally. Save to Supabase commits the pending changes together. Duplicate or conflicting changes abort the save and leave your local edits available for review. The title list can be copied to the clipboard for planning new additions. Approving a request links it to a selected catalog title. Cover thumbnails load as you scroll and are cached in memory. User ratings remain attached to their existing catalog IDs.
+
 ## Community rankings
 
 [db/social.sql](db/social.sql) defines a read-only RPC function that returns the global average, number of rated votes, number of finished votes, and rank for each qualifying title. Each account can contribute one rating per title. The function ignores unrated entries and uses the nonnegative minimum vote count from `community_settings.minimum_votes` (0 by default). With that threshold, one rating is enough to rank a title. The administrator can change this value in the Table Editor.
@@ -84,10 +107,23 @@ Member profiles expose username, avatar, aggregate statistics and the top ten ra
 Administrators can review requests and their submitters in SQL Editor:
 
 ```sql
-select r.id, p.username, r.source_url, r.message, r.status, r.created_at
+select r.id, p.username, r.source_url, r.title, r.category,
+  r.alternative_titles, r.year, r.img, r.message, r.status, r.created_at
 from public.catalog_requests r
 join public.profiles p on p.user_id = r.user_id
 order by r.created_at desc;
 ```
 
-After reviewing a request, update its status to `approved` or `declined` in Table Editor. Requests have a daily limit and pending duplicates are rejected.
+The source URL is required. Title, alternative titles, release year, direct HTTPS cover URL, category and message are optional. The category defaults to the source URL's type and can identify manhwa or light novels when the source uses its manga section. After reviewing a request, update its status to `approved` or `declined` in the catalog administration tool. Requests have a daily limit and pending duplicates are rejected.
+
+## Library and planning
+
+Planning is a separate view for saved titles that have no rating and have not been started. In-progress titles may be unrated. Finished titles require a rating for new entries and edits; existing finished titles without ratings are retained until edited. Accepted friends can see each other's Planning lists and rated rankings. The private personal watchlist remains private.
+
+New list entries automatically receive an added timestamp. Entries created before this feature have an unknown date and appear after dated entries. Backups preserve the timestamp when available, and importing updates leaves existing known dates intact. Legacy manga backups can match reclassified manhwa and light novels by catalog title, aliases or source URL. Finished backup entries without ratings are imported as in progress after showing a notice.
+
+Profiles share one friendship query between the profile, friends page and notification indicators. While the page is visible, it refreshes every 30 seconds and immediately after accepting or declining a request, and shows a toast when a new incoming request is detected.
+
+For an existing project, apply the updated `db/catalog_admin.sql` and then `db/library_features.sql` in SQL Editor before deploying the new frontend.
+
+Viewing history is optional. Users may record a start date, a finish date on or after the start date, and the number of additional viewings. Details display only supplied dates and positive rewatch counts. The information is visible to the user and their accepted friends, including their top ten titles. Global rankings and public member summaries do not expose viewing history. The date added remains independent. Older backups without these fields preserve any existing history, while newer backups can restore or clear it. Apply `db/viewing_history.sql` after `db/library_features.sql` in an existing project.

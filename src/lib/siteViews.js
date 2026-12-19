@@ -1,7 +1,7 @@
 export const libraryViews = [
-  { id: 'home', label: 'Home' },
   { id: 'list', label: 'My List' },
   { id: 'ranking', label: 'Ranking' },
+  { id: 'planning', label: 'Planning' },
 ];
 
 export const communityViews = [

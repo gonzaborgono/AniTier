@@ -15,15 +15,12 @@ import { supabase } from './api/supabase.js';
 import { deleteOwnAccount, readProfile } from './api/social.js';
 import AuthForm from './components/AuthForm';
 import Avatar from './components/Avatar';
-import CatalogRequests from './components/CatalogRequests';
 import Community from './components/Community';
 import DialogCloseButton from './components/DialogCloseButton';
 import DismissibleDialog from './components/DismissibleDialog';
 import EntryDetails from './components/EntryDetails';
 import EntryEditor from './components/EntryEditor';
-import Home from './components/Home';
-import Friends from './components/Friends';
-import Ranking from './components/Ranking';
+import NotificationCount from './components/NotificationCount';
 import SearchPanel from './components/SearchPanel';
 import SiteHeader from './components/SiteHeader';
 import WatchlistCard from './components/WatchlistCard';
@@ -44,16 +41,20 @@ import {
 } from './lib/watchlistBackup.js';
 import { getWatchlistView } from './lib/watchlistView.js';
 import { isRecoveryRedirect } from './lib/auth.js';
+import { useFriends } from './lib/useFriends';
 
 const currentYear = new Date().getFullYear();
 const ProfilePage = lazy(() => import('./components/ProfilePage'));
 const PasswordRecovery = lazy(() => import('./components/PasswordRecovery'));
+const CatalogRequests = lazy(() => import('./components/CatalogRequests'));
+const Friends = lazy(() => import('./components/Friends'));
+const Ranking = lazy(() => import('./components/Ranking'));
 const defaultFilters = {
   title: '',
   status: 'all',
   category: 'all',
   yearRange: { min: null, max: null },
-  sortOrder: 'title-az',
+  sortOrder: 'newest_added',
 };
 
 export default function App() {
@@ -143,7 +144,9 @@ export default function App() {
 }
 
 function SignedOut({ navigation, communityFilters, setCommunityFilters }) {
-  const { activeView } = navigation;
+  const activeView = navigation.activeView === 'requests' || isCommunityView(navigation.activeView)
+    ? navigation.activeView
+    : navigation.communityView;
   const [authOpen, setAuthOpen] = useState(false);
   const authDialogRef = useRef(null);
 
@@ -155,7 +158,7 @@ function SignedOut({ navigation, communityFilters, setCommunityFilters }) {
 
   return (
     <>
-      <SiteHeader navigation={navigation} signedIn={false}>
+      <SiteHeader navigation={{ ...navigation, activeView }} signedIn={false}>
         <button
           type="button"
           className="primary-button"
@@ -174,8 +177,8 @@ function SignedOut({ navigation, communityFilters, setCommunityFilters }) {
         </main>
       ) : (
         <main className="site-main signed-out">
-          <h1>Build your anime and manga tier list</h1>
-          <p>{activeView === 'requests' ? 'Log in to request new titles.' : 'Log in or create an account to start rating titles.'}</p>
+          <h1>Requests</h1>
+          <p>Log in to request new titles.</p>
           <button className="primary-button" type="button" onClick={() => setAuthOpen(true)}>Log in</button>
         </main>
       )}
@@ -203,6 +206,7 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
   const [myList, setMyList] = useState(null);
   const [listError, setListError] = useState('');
   const [filters, setFilters] = useState(defaultFilters);
+  const [planningFilters, setPlanningFilters] = useState(defaultFilters);
   const [rankingFilters, setRankingFilters] = useState({
     category: 'all',
     status: 'all',
@@ -218,6 +222,10 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
   const [preparingImport, setPreparingImport] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmationError, setConfirmationError] = useState('');
+  const { friends, error: friendsError, refresh: refreshFriends, incomingCount } = useFriends(setToast);
+  const planningView = activeView === 'planning';
+  const listFilters = planningView ? planningFilters : filters;
+  const setListFilters = planningView ? setPlanningFilters : setFilters;
 
   const importInputRef = useRef(null);
   const detailsDialogRef = useRef(null);
@@ -274,10 +282,10 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
     editDialogRef.current?.showModal();
   }, [editingId]);
 
-  async function handleAdd(result, rating, status) {
+  async function handleAdd(result, rating, status, history) {
     setSavingAdd(true);
     try {
-      const entry = await addAccountEntry(userId, result.id, rating, status);
+      const entry = await addAccountEntry(userId, result.id, rating, status, history);
       setMyList((entries) => [...entries, entry]);
       invalidateCommunityRanking();
     } finally {
@@ -297,13 +305,13 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
     detailsDialogRef.current?.close();
   }
 
-  async function handleSave(id, rating, status) {
+  async function handleSave(id, rating, status, history) {
     if (savingEdit) return;
     setSavingEdit(true);
     setEditError('');
 
     try {
-      const changes = await saveAccountEntry(userId, id, rating, status);
+      const changes = await saveAccountEntry(userId, id, rating, status, history);
       invalidateCommunityRanking();
       setMyList((entries) =>
         entries.map((entry) =>
@@ -387,15 +395,17 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
       const skippedMessage = skipped.length
         ? ` Skipped titles (${skipped.length}): ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? ', …' : ''}.`
         : '';
+      const unratedFinished = backup.filter((entry) => entry.missingFinishedRating).length;
+      const statusMessage = unratedFinished ? ' Finished titles without ratings will be imported as In progress.' : '';
 
       setConfirmation({
         title: 'Import watchlist backup?',
-        message: `${entries.length} titles will be added or updated. Your other titles will be kept.${skippedMessage}`,
+        message: `${entries.length} titles will be added or updated. Your other titles will be kept.${skippedMessage}${statusMessage}`,
         confirmLabel: 'Import',
         onConfirm: async () => {
-          await importAccountEntries(userId, entries);
+          const imported = await importAccountEntries(entries);
           invalidateCommunityRanking();
-          setMyList((previous) => mergeWatchlistBackup(previous, entries));
+          setMyList((previous) => mergeWatchlistBackup(previous, imported));
           setToast({ message: `Imported ${entries.length} titles.${skippedMessage}` });
         },
       });
@@ -408,9 +418,9 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
 
   function handleClearList() {
     setConfirmation({
-      title: 'Clear your watchlist?',
-      message: 'This will remove every title from your list.',
-      confirmLabel: 'Clear list',
+      title: 'Clear your library?',
+      message: 'This will remove every title from My List and Planning.',
+      confirmLabel: 'Clear library',
       onConfirm: async () => {
         await clearAccountList(userId);
         invalidateCommunityRanking();
@@ -423,12 +433,15 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
   const editingEntry = myList?.find((entry) => entry.id === editingId);
   const detailsEntry = myList?.find((entry) => entry.id === detailsId);
 
+  const currentEntries = useMemo(() =>
+    myList?.filter((entry) => (entry.myStatus === 'planning') === planningView) ?? [],
+  [myList, planningView]);
   const watchlist = useMemo(
     () =>
-      myList && activeView === 'list'
-        ? getWatchlistView(myList, filters, currentYear)
+      myList && (activeView === 'list' || planningView)
+        ? getWatchlistView(currentEntries, listFilters, currentYear)
         : null,
-    [activeView, myList, filters],
+    [activeView, myList, planningView, currentEntries, listFilters],
   );
 
   function openSignOutDialog() {
@@ -464,14 +477,15 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
 
   return (
     <>
-      <SiteHeader navigation={navigation} signedIn>
-        <a href="#profile" className="account-profile" aria-label="My profile" aria-current={isProfileView(activeView) ? 'location' : undefined}>
+      <SiteHeader navigation={navigation} signedIn incomingCount={incomingCount}>
+        <a href="#profile" className="account-profile" aria-label={incomingCount ? `My profile, ${incomingCount} pending friend requests` : 'My profile'} aria-current={isProfileView(activeView) ? 'location' : undefined}>
           <Avatar profile={profile} />
+          <NotificationCount count={incomingCount} />
           <span className="account-name" title={profile?.username}>{profile?.username ?? 'Profile'}</span>
         </a>
       </SiteHeader>
       <main className="site-main">
-        {['list', 'ranking', 'home'].includes(activeView) && (
+        {['list', 'ranking', 'planning'].includes(activeView) && (
           <>
             {listError && <p role="alert">{listError}</p>}
             {myList === null && !listError && <p role="status">Loading your list…</p>}
@@ -487,16 +501,17 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
         )}
         {watchlist && (
           <section className="watchlist">
-            <h1>My List</h1>
+            <h1>{planningView ? 'Planning' : 'My List'}</h1>
             <div className="watchlist-toolbar">
               <WatchListControls
-                filters={filters}
-                setFilters={setFilters}
+                filters={listFilters}
+                setFilters={setListFilters}
                 years={watchlist.years}
-                onReset={() => setFilters(defaultFilters)}
+                onReset={() => setListFilters(defaultFilters)}
+                planning={planningView}
               />
               <div className="watchlist-actions">
-                <button
+                {!planningView && <><button
                   type="button"
                   disabled={preparingImport}
                   onClick={() => importInputRef.current?.click()}
@@ -519,20 +534,20 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
                   disabled={myList.length === 0 || preparingImport}
                   onClick={handleClearList}
                 >
-                  Clear list
-                </button>
+                  Clear library
+                </button></>}
                 <button
                   type="button"
                   className="primary-button"
                   disabled={preparingImport}
                   onClick={openAddSearch}
                 >
-                  + Add to my list
+                  {planningView ? '+ Add to planning' : '+ Add to my list'}
                 </button>
               </div>
             </div>
-            {myList.length === 0 ? (
-              <p className="empty-state">Your list is empty.</p>
+            {currentEntries.length === 0 ? (
+              <p className="empty-state">{planningView ? 'No planned titles yet.' : 'Your list is empty.'}</p>
             ) : watchlist.sortedEntries.length === 0 ? (
               <p className="empty-state">No titles match these filters.</p>
             ) : (
@@ -552,22 +567,31 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
           </section>
         )}
         {myList && activeView === 'ranking' && (
-          <Ranking
-            entries={myList}
-            onReorderTens={handleReorderTens}
-            onDetails={setDetailsId}
-            rankingFilters={rankingFilters}
-            setRankingFilters={setRankingFilters}
-            view={rankingView}
-            setView={setRankingView}
-          />
+          <Suspense fallback={<p role="status">Loading ranking…</p>}>
+            <Ranking
+              entries={myList}
+              onReorderTens={handleReorderTens}
+              onDetails={setDetailsId}
+              rankingFilters={rankingFilters}
+              setRankingFilters={setRankingFilters}
+              view={rankingView}
+              setView={setRankingView}
+            />
+          </Suspense>
         )}
-        {myList && activeView === 'home' && <Home entries={myList} />}
-        {activeView === 'requests' && <CatalogRequests />}
-        {activeView === 'friends' && <Friends />}
+        {activeView === 'requests' && (
+          <Suspense fallback={<p role="status">Loading requests…</p>}>
+            <CatalogRequests />
+          </Suspense>
+        )}
+        {activeView === 'friends' && (
+          <Suspense fallback={<p role="status">Loading friends…</p>}>
+            <Friends friends={friends} friendsError={friendsError} onRefresh={refreshFriends} />
+          </Suspense>
+        )}
         {isProfileView(activeView) && activeView !== 'friends' && (
           <Suspense fallback={<p role="status">Loading profile…</p>}><ProfilePage key={activeView}
-            user={user} profile={profile} entries={myList}
+            user={user} profile={profile} entries={myList} friends={friends} incomingCount={incomingCount}
             profileError={profileError}
             onProfileChange={setProfile}
             onToast={setToast}
@@ -583,7 +607,7 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
         className="details-dialog search-dialog"
         aria-labelledby="add-search-title"
       >
-        <h2 id="add-search-title">Add to my list</h2>
+        <h2 id="add-search-title">{planningView ? 'Add to planning' : 'Add to my list'}</h2>
         {myList && (
           <SearchPanel
             dialogRef={addSearchDialogRef}
@@ -591,6 +615,7 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
             savedEntries={myList}
             onAdd={handleAdd}
             saving={savingAdd}
+            initialStatus={planningView ? 'planning' : 'in_progress'}
           />
         )}
         <DialogCloseButton
@@ -628,8 +653,8 @@ function Library({ user, navigation, communityFilters, setCommunityFilters, setT
             saving={savingEdit}
             error={editError}
             onCancel={() => editDialogRef.current?.close()}
-            onSave={(rating, status) =>
-              handleSave(editingEntry.id, rating, status)
+            onSave={(rating, status, history) =>
+              handleSave(editingEntry.id, rating, status, history)
             }
           />
         )}

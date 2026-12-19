@@ -12,8 +12,9 @@ export function filterCommunityRanking(entries, filters, myList) {
   const filtered = entries.filter(
     (entry) =>
       (filters.category === 'all' || filters.category === entry.category) &&
+      (filters.status === undefined || filters.status === 'all' || filters.status === entry.myStatus) &&
       (!title ||
-        [entry.title, ...entry.alternativeTitles].some((name) =>
+        [entry.title, ...(entry.alternativeTitles ?? [])].some((name) =>
           name.toLowerCase().includes(title),
         )) &&
       (!filters.inMyList || !myList || savedIds.has(entry.id)),

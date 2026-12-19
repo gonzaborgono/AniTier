@@ -5,14 +5,16 @@ export default function CommunityControls({
   filters,
   onChange,
   onReset,
-  tierView,
+  showSort = false,
   hasList,
+  id = 'community-filters',
 }) {
   const hasActiveFilters =
     filters.title.trim() !== '' ||
     filters.category !== 'all' ||
+    (filters.status !== undefined && filters.status !== 'all') ||
     (hasList && filters.inMyList) ||
-    (!tierView && filters.sort !== 'rating');
+    (showSort && filters.sort !== 'rating');
 
   return (
     <>
@@ -25,9 +27,9 @@ export default function CommunityControls({
         value={filters.title}
         onChange={(event) => onChange({ title: event.target.value })}
       />
-      <FilterPopover id="community-filters" active={hasActiveFilters}>
-        <EntryFilters category={filters.category} onChange={onChange} />
-        {!tierView && (
+      <FilterPopover id={id} active={hasActiveFilters}>
+        <EntryFilters category={filters.category} status={filters.status} onChange={onChange} />
+        {showSort && (
           <>
             <label htmlFor="community-sort">Sort by</label>
             <select

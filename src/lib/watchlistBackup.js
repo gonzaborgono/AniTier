@@ -1,3 +1,7 @@
+import { categoryLabels } from './entryLabels.js';
+import { normalizeMediaSource } from './mediaSource.js';
+import { parseViewingHistory } from './viewingHistory.js';
+
 export function parseWatchlistBackup(raw) {
   const entries = JSON.parse(raw);
 
@@ -11,16 +15,22 @@ export function parseWatchlistBackup(raw) {
     }
 
     const { myRating, category, year, tiebreakerOrder } = entry;
-    const rating = Number.isFinite(myRating) && myRating >= 1 && myRating <= 10
+    const rating = entry.myStatus !== 'planning' && Number.isFinite(myRating) && myRating >= 1 && myRating <= 10
       ? Number(myRating.toFixed(2))
       : null;
 
     return {
       title: entry.title.trim(),
-      category: category === 'anime' || category === 'manga' ? category : null,
+      category: Object.hasOwn(categoryLabels, category) ? category : null,
       year: Number.isInteger(year) ? year : null,
+      sourceUrl: typeof entry.sourceUrl === 'string' ? normalizeMediaSource(entry.sourceUrl) : null,
+      addedAt: typeof entry.addedAt === 'string' && Number.isFinite(Date.parse(entry.addedAt))
+        ? new Date(entry.addedAt).toISOString() : null,
       myRating: rating,
-      myStatus: entry.myStatus === 'finished' ? 'finished' : 'in_progress',
+      myStatus: entry.myStatus === 'planning' ? 'planning'
+        : entry.myStatus === 'finished' && rating !== null ? 'finished' : 'in_progress',
+      missingFinishedRating: entry.myStatus === 'finished' && rating === null,
+      ...parseViewingHistory(entry),
       tiebreakerOrder:
         rating === 10 && Number.isInteger(tiebreakerOrder) &&
         tiebreakerOrder > 0 && tiebreakerOrder <= 2147483647
@@ -32,20 +42,31 @@ export function parseWatchlistBackup(raw) {
 
 export function matchWatchlistBackup(backup, catalog) {
   const titles = new Map();
+  const sources = new Map();
   for (const media of catalog) {
-    const title = media.title.trim().toLowerCase();
-    const matches = titles.get(title) ?? [];
-    matches.push(media);
-    titles.set(title, matches);
+    for (const title of new Set([media.title, ...(media.alternative_titles ?? [])].map((name) => name.trim().toLowerCase()))) {
+      const matches = titles.get(title) ?? [];
+      matches.push(media);
+      titles.set(title, matches);
+    }
+    const source = media.source_url && normalizeMediaSource(media.source_url);
+    if (source) sources.set(source, [...(sources.get(source) ?? []), media]);
   }
 
   const entries = new Map();
   const skipped = [];
 
   for (const entry of backup) {
-    const candidates = (titles.get(entry.title.toLowerCase()) ?? []).filter(
+    const bySource = entry.sourceUrl ? sources.get(entry.sourceUrl) ?? [] : [];
+    const byTitle = titles.get(entry.title.toLowerCase()) ?? [];
+    let candidates = (bySource.length ? bySource : byTitle).filter(
       (media) => entry.category === null || media.category === entry.category,
     );
+    if (!candidates.length && entry.category === 'manga') {
+      candidates = (bySource.length ? bySource : byTitle).filter((media) =>
+        media.category === 'manhwa' || media.category === 'light_novel',
+      );
+    }
     const matchingYears = candidates.filter((media) => media.year === entry.year);
     const matches = entry.year === null
       ? candidates
@@ -58,12 +79,14 @@ export function matchWatchlistBackup(backup, catalog) {
       continue;
     }
 
-    const { id, title, year, category, img, source_url } = matches[0];
+    const { id, title, year, category, img, source_url, alternative_titles } = matches[0];
     if (entries.has(id)) {
       throw new Error(`The backup contains more than one entry for “${title}”.`);
     }
 
-    entries.set(id, { ...entry, id, title, year: year ?? null, category, image: img ?? null, sourceUrl: source_url ?? null });
+    const { missingFinishedRating: _missingFinishedRating, ...rest } = entry;
+    entries.set(id, { ...rest, id, title, year: year ?? null, category, image: img ?? null,
+      sourceUrl: source_url ?? null, alternativeTitles: alternative_titles ?? [] });
   }
 
   return { entries: [...entries.values()], skipped };

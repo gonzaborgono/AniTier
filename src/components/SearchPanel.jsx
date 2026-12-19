@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { searchAccountCatalog } from '../api/accountList.js';
 import EntryEditor from './EntryEditor';
 import SearchResult from './SearchResult';
+import { categoryLabels } from '../lib/entryLabels';
 
 export default function SearchPanel({
   dialogRef,
@@ -10,8 +11,9 @@ export default function SearchPanel({
   savedEntries,
   onAdd,
   saving,
+  initialStatus,
 }) {
-  const [mediaType, setMediaType] = useState('ANIME');
+  const [mediaType, setMediaType] = useState('anime');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [searchError, setSearchError] = useState('');
@@ -76,13 +78,13 @@ export default function SearchPanel({
     if (addedTitle && !saving && dialogRef.current?.open) inputRef.current?.focus();
   }, [addedTitle, saving, dialogRef, inputRef]);
 
-  async function handleSave(rating, status) {
+  async function handleSave(rating, status, history) {
     if (!selection || saving) return;
 
     setAddError('');
 
     try {
-      await onAdd(selection, rating, status);
+      await onAdd(selection, rating, status, history);
     } catch {
       setAddError('Could not add this title. Please try again.');
       return;
@@ -119,8 +121,7 @@ export default function SearchPanel({
             setDropdownOpen(true);
           }}
         >
-          <option value="ANIME">Anime</option>
-          <option value="MANGA">Manga</option>
+          {Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <div className="search-input-wrap">
           <input
@@ -198,6 +199,7 @@ export default function SearchPanel({
           key={selection.id}
           entry={selection}
           isAdding
+          initialStatus={initialStatus}
           saving={saving}
           error={addError}
           onSave={handleSave}

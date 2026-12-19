@@ -44,7 +44,7 @@ begin
   entry.source_url := nullif(btrim(entry.source_url), '');
 
   if entry.title is null or entry.title = ''
-    or entry.category is null or entry.category not in ('anime', 'manga')
+    or entry.category is null or entry.category not in ('anime', 'manga', 'manhwa', 'light_novel')
   then
     raise exception 'A title and valid category are required.' using errcode = '22023';
   end if;

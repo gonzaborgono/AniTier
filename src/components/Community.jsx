@@ -135,7 +135,7 @@ export default function Community({ view, filters, setFilters, myList }) {
           filters={filters}
           onChange={changeFilters}
           onReset={resetFilters}
-          tierView={tierView}
+          showSort={!tierView}
           hasList={myList != null}
         />
       </div>

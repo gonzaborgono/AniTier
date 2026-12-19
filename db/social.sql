@@ -159,13 +159,14 @@ as $$
   ) from public.profiles p where p.user_id = target_id and auth.uid() is not null;
 $$;
 
-create or replace function public.read_friend_ranking(target_id uuid)
+drop function if exists public.read_friend_ranking(uuid);
+create function public.read_friend_ranking(target_id uuid)
 returns table (id integer, title text, year integer, category text, img text,
-  source_url text, rating numeric, status text, tiebreaker_order integer)
+  source_url text, rating numeric, status text, tiebreaker_order integer, alternative_titles text[])
 language sql stable security definer set search_path = ''
 as $$
   select m.id, m.title, m.year, m.category, m.img, m.source_url,
-    e.rating, e.status, e.tiebreaker_order
+    e.rating, e.status, e.tiebreaker_order, m.alternative_titles
   from public.user_list_entries e join public.media m on m.id = e.media_id
   where auth.uid() is not null and e.user_id = target_id and e.rating is not null
     and (target_id = auth.uid() or exists (
@@ -187,6 +188,12 @@ create table if not exists public.catalog_requests (
   status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
   created_at timestamptz not null default now()
 );
+alter table public.catalog_requests
+  add column if not exists title text check (char_length(btrim(title)) between 1 and 300),
+  add column if not exists alternative_titles text[] not null default '{}' check (cardinality(alternative_titles) <= 20),
+  add column if not exists year integer check (year between 1800 and 2100),
+  add column if not exists img text check (char_length(img) <= 2000 and img ~ '^https://[^/?#@[:space:]]+([/?#][^[:space:]]*)?$'),
+  add column if not exists category text generated always as (split_part(source_url, '/', 4)) stored;
 create index if not exists catalog_requests_user_idx on public.catalog_requests(user_id, created_at desc);
 alter table public.catalog_requests enable row level security;
 revoke all on public.catalog_requests from public, anon, authenticated;
@@ -195,7 +202,10 @@ drop policy if exists "Read own catalog requests" on public.catalog_requests;
 create policy "Read own catalog requests" on public.catalog_requests for select
 to authenticated using (user_id = (select auth.uid()));
 
-create or replace function public.submit_catalog_request(request_url text, request_message text)
+create or replace function public.submit_catalog_request(
+  request_url text, request_message text, request_title text,
+  request_alternative_titles text[], request_year integer, request_img text
+)
 returns void language plpgsql security definer set search_path = ''
 as $$
 declare account_id uuid := auth.uid();
@@ -210,20 +220,34 @@ begin
       and source_url = request_url and status = 'pending') then
     raise exception 'Request already pending.' using errcode = '23505';
   end if;
-  insert into public.catalog_requests(user_id, source_url, message)
-  values (account_id, request_url, btrim(coalesce(request_message, '')));
+  if exists (select 1 from unnest(request_alternative_titles) as alias(title)
+      where title is null or char_length(btrim(title)) not between 1 and 300) then
+    raise exception 'Invalid alternative title.' using errcode = '22023';
+  end if;
+  insert into public.catalog_requests(user_id, source_url, message, title, alternative_titles, year, img)
+  values (account_id, request_url, btrim(coalesce(request_message, '')),
+    nullif(btrim(request_title), ''), coalesce(request_alternative_titles, '{}'),
+    request_year, nullif(btrim(request_img), ''));
 end;
+$$;
+
+create or replace function public.submit_catalog_request(request_url text, request_message text)
+returns void language sql security invoker set search_path = ''
+as $$
+  select public.submit_catalog_request(request_url, request_message, null, '{}', null, null);
 $$;
 
 revoke execute on function public.send_friend_request(uuid),
   public.respond_friend_request(uuid, boolean), public.read_friendships(),
   public.search_members(text), public.read_profile_summary(uuid),
-  public.read_friend_ranking(uuid), public.submit_catalog_request(text, text)
+  public.read_friend_ranking(uuid), public.submit_catalog_request(text, text),
+  public.submit_catalog_request(text, text, text, text[], integer, text)
   from public, anon, authenticated;
 grant execute on function public.send_friend_request(uuid),
   public.respond_friend_request(uuid, boolean), public.read_friendships(),
   public.search_members(text), public.read_profile_summary(uuid),
-  public.read_friend_ranking(uuid), public.submit_catalog_request(text, text)
+  public.read_friend_ranking(uuid), public.submit_catalog_request(text, text),
+  public.submit_catalog_request(text, text, text, text[], integer, text)
   to authenticated;
 
 drop function if exists public.read_community_ranking();

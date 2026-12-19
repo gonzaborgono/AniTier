@@ -1,7 +1,8 @@
+import { categoryLabels } from '../lib/entryLabels';
+
 const categoryOptions = [
   { value: 'all', label: 'All' },
-  { value: 'anime', label: 'Anime' },
-  { value: 'manga', label: 'Manga' },
+  ...Object.entries(categoryLabels).map(([value, label]) => ({ value, label })),
 ];
 
 const statusOptions = [
@@ -15,7 +16,7 @@ export default function EntryFilters({ category, status, onChange }) {
     <>
       <fieldset className="entry-filter-group">
         <legend>Category</legend>
-        <div className="toggle-group">
+        <div className="toggle-group category-toggle-group">
           {categoryOptions.map(({ value, label }) => (
             <button
               key={value}

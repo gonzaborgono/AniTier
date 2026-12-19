@@ -1,20 +1,12 @@
-import { useEffect, useState } from 'react';
-import { readFriends, respondFriendRequest, searchMembers, sendFriendRequest } from '../api/social';
+import { useState } from 'react';
+import { respondFriendRequest, searchMembers, sendFriendRequest } from '../api/social';
 import Avatar from './Avatar';
 
-export default function Friends() {
-  const [friends, setFriends] = useState(null);
+export default function Friends({ friends, friendsError, onRefresh }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    readFriends().then((rows) => { if (active) setFriends(rows); },
-      () => { if (active) setError('Could not load your friends.'); });
-    return () => { active = false; };
-  }, []);
 
   async function handleSearch(event) {
     event.preventDefault();
@@ -34,7 +26,7 @@ export default function Friends() {
     setError('');
     try {
       await action();
-      setFriends(await readFriends());
+      await onRefresh();
     } catch (error) {
       setError(error.message || 'Could not update friendship.');
     } finally {
@@ -85,11 +77,11 @@ export default function Friends() {
           onChange={(event) => setQuery(event.target.value)} required minLength={2} maxLength={32} />
         <button type="submit" disabled={busy || query.trim().length < 2}>Search</button>
       </form>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {(error || friendsError) && <p className="form-error" role="alert">{error || friendsError}</p>}
       {results !== null && <section><h2>Search results</h2>
         {results.length ? rows(results) : <p className="muted">No matching users.</p>}
       </section>}
-      {friends === null ? (!error && <p role="status">Loading friends…</p>) : groups.map(([label, relationship]) => {
+      {friends === null ? (!error && !friendsError && <p role="status">Loading friends…</p>) : groups.map(([label, relationship]) => {
         const members = friends.filter((member) => member.relationship === relationship);
         return <section key={relationship}><h2>{label} ({members.length})</h2>
           {members.length ? rows(members) : <p className="muted">Nothing here yet.</p>}

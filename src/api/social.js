@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { readAllRows } from './readAllRows';
+import { historyFromRow } from '../lib/viewingHistory.js';
 
 const avatarBucket = supabase.storage.from('avatars');
 
@@ -78,30 +79,40 @@ function toRankedEntry(row) {
   return {
     id: row.id, title: row.title, category: row.category, year: row.year,
     image: row.img, sourceUrl: row.source_url,
-    myRating: Number(row.rating), myStatus: row.status,
+    alternativeTitles: row.alternative_titles ?? [],
+    myRating: row.rating == null ? null : Number(row.rating), myStatus: row.status,
     tiebreakerOrder: row.tiebreaker_order,
+    ...historyFromRow(row),
     rating: Number(row.rating), position: Number(row.position),
   };
 }
 
 export async function readProfileSummary(id) {
-  const summary = await rpc('read_profile_summary', { target_id: id });
+  const summary = await rpc('read_profile_summary_with_history', { target_id: id });
   if (!summary) throw new Error('Profile not found.');
   return { ...summary, top: summary.top.map(toRankedEntry) };
 }
 
 export async function readFriendRanking(id) {
-  const rows = await readAllRows(() => supabase.rpc('read_friend_ranking', { target_id: id }).order('id'));
+  const rows = await readAllRows(() => supabase.rpc('read_friend_titles_with_history', { target_id: id, planning_view: false }).order('id'));
+  return rows.map(toRankedEntry);
+}
+
+export async function readFriendPlanning(id) {
+  const rows = await readAllRows(() => supabase.rpc('read_friend_titles_with_history', { target_id: id, planning_view: true }).order('id'));
   return rows.map(toRankedEntry);
 }
 
 export async function readCatalogRequests() {
   const { data, error } = await supabase.from('catalog_requests')
-    .select('id, source_url, message, status, created_at').order('created_at', { ascending: false }).limit(100);
+    .select('id, source_url, title, category, alternative_titles, year, img, message, status, created_at').order('created_at', { ascending: false }).limit(100);
   if (error) throw error;
   return data;
 }
 
-export function submitCatalogRequest(url, message) {
-  return rpc('submit_catalog_request', { request_url: url, request_message: message });
+export function submitCatalogRequest({ url, message, title, alternativeTitles, year, img, category }) {
+  return rpc('submit_catalog_request', {
+    request_url: url, request_message: message, request_title: title,
+    request_alternative_titles: alternativeTitles, request_year: year, request_img: img, request_category: category,
+  });
 }

@@ -28,7 +28,7 @@ export default function WatchlistCard({ entry, onEdit, onRemove, onDetails }) {
           <span>{entry.title}</span>
         </button>
       </h2>
-      <p className="card-rating">
+      {entry.myStatus !== 'planning' && <p className="card-rating">
         {entry.myRating == null ? (
           'Unrated'
         ) : (
@@ -37,27 +37,27 @@ export default function WatchlistCard({ entry, onEdit, onRemove, onDetails }) {
             {entry.myRating.toFixed(2)}
           </>
         )}
-      </p>
+      </p>}
       <p className="card-year">{entry.year ?? 'Year unknown'}</p>
       <p className="card-meta">{meta}</p>
-      <div className="card-actions">
-        <button
+      {(onEdit || onRemove) && <div className="card-actions">
+        {onEdit && <button
           type="button"
           className="card-action"
           aria-label={`Edit ${entry.title}`}
           onClick={() => onEdit(entry.id)}
         >
           Edit
-        </button>
-        <button
+        </button>}
+        {onRemove && <button
           type="button"
           className="card-action text-danger"
           aria-label={`Remove ${entry.title}`}
           onClick={() => onRemove(entry.id)}
         >
           Remove
-        </button>
-      </div>
+        </button>}
+      </div>}
     </article>
   );
 }

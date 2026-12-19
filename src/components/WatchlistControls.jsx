@@ -6,6 +6,7 @@ export default function WatchListControls({
   setFilters,
   years,
   onReset,
+  planning = false,
 }) {
   const { oldestYear, currentYear, selectedMinYear, selectedMaxYear } = years;
   const yearSpan = currentYear - oldestYear;
@@ -36,7 +37,7 @@ export default function WatchListControls({
       <FilterPopover id="watchlist-filters">
         <EntryFilters
           category={filters.category}
-          status={filters.status}
+          status={planning ? undefined : filters.status}
           onChange={(changes) =>
             setFilters((previous) => ({ ...previous, ...changes }))
           }
@@ -53,10 +54,12 @@ export default function WatchListControls({
             }));
           }}
         >
+          <option value="newest_added">Date added (newest first)</option>
+          <option value="oldest_added">Date added (oldest first)</option>
           <option value="title-az">A-Z</option>
           <option value="title-za">Z-A</option>
-          <option value="rating-desc">Rating (descending)</option>
-          <option value="rating-asc">Rating (ascending)</option>
+          {!planning && <option value="rating-desc">Rating (descending)</option>}
+          {!planning && <option value="rating-asc">Rating (ascending)</option>}
           <option value="newest_year">Release year (newest first)</option>
           <option value="oldest_year">Release year (oldest first)</option>
         </select>

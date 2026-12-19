@@ -1,6 +1,7 @@
 import { communityViews, isCommunityView, isProfileView, libraryViews } from '../lib/siteViews';
+import NotificationCount from './NotificationCount';
 
-export default function SiteHeader({ navigation, signedIn, children }) {
+export default function SiteHeader({ navigation, signedIn, incomingCount = 0, children }) {
   const { activeView, libraryView, communityView } = navigation;
   const inCommunity = isCommunityView(activeView);
   const inProfile = isProfileView(activeView);
@@ -10,16 +11,16 @@ export default function SiteHeader({ navigation, signedIn, children }) {
   return (
     <header className="site-header">
       <div className="header-inner">
-        <a href="#home" className="site-logo">
+        <a href={signedIn ? '#list' : '#global-ranking'} className="site-logo">
           AniTier
         </a>
         <nav className="site-nav" aria-label="Main navigation">
-          <a
-            href={signedIn ? `#${libraryView}` : '#home'}
+          {signedIn && <a
+            href={`#${libraryView}`}
             aria-current={!inCommunity && !inRequests && !inProfile ? 'location' : undefined}
           >
-            {signedIn ? 'My Library' : 'Home'}
-          </a>
+            My Library
+          </a>}
           <a
             href={`#${communityView}`}
             aria-current={inCommunity ? 'location' : undefined}
@@ -49,7 +50,7 @@ export default function SiteHeader({ navigation, signedIn, children }) {
       {signedIn && inProfile && (
         <nav className="site-subnav" aria-label="Profile navigation">
           <a href="#profile" aria-current={activeView === 'profile' ? 'page' : undefined}>My Profile</a>
-          <a href="#friends" aria-current={activeView === 'friends' ? 'page' : undefined}>Friends</a>
+          <a href="#friends" aria-current={activeView === 'friends' ? 'page' : undefined}>Friends <NotificationCount count={incomingCount} /></a>
         </nav>
       )}
     </header>
